@@ -1,0 +1,73 @@
+# Configuration d'entraînement PPO (TFT_GOAT).
+# Priorité : ce fichier < options CLI (--device, --batch-size, --num-workers, --checkpoint-every…)
+#            < --set section.clé=valeur
+#
+# Profils matériels :
+#   CPU local 8 GB RAM : device=cpu, num_workers=3, num_envs=48, minibatch_size=1024 (≈ 1–2 GB RAM)
+#   Colab T4           : --device cuda --num-workers 2 --batch-size 4096 (l'env reste sur CPU,
+#                        le GPU sert à l'inférence batchée et à la mise à jour PPO)
+
+run:
+  out: runs/ppo
+  seed: 0
+  device: auto            # auto | cpu | cuda
+  torch_threads: 1        # 1 thread pour le process principal (les workers simulent)
+  total_games: 6000       # budget d'épisodes = parties complètes de 8 joueurs
+  games_per_iter: 96
+  checkpoint_every: 10    # itérations entre deux checkpoints (+ policy_last.pt à chaque fois)
+  eval_every: 10          # itérations entre deux évaluations vs 7 bots scriptés (0 = off)
+  eval_games: 64
+  resume: null            # chemin d'un checkpoint à reprendre
+
+env:
+  content: synthetic      # synthetic | real (real = snapshot CDragon 17.4)
+  resolver: default       # default | heuristic (ancré datatft) | neural (surrogate CombatNet)
+  surrogate: runs/surrogate/combatnet.pt
+
+collect:
+  num_workers: 3          # processus de simulation (0 = in-process)
+  num_envs: 48            # parties simulées en parallèle (≥ 16 par worker pour amortir l'IPC)
+
+ppo:
+  lr: 3.0e-4
+  anneal_lr: true
+  gamma: 0.995            # par DÉCISION (les pas sans choix sont sautés)
+  gae_lambda: 0.95
+  clip_coef: 0.2
+  value_coef: 0.5
+  entropy_coef: 0.01
+  max_grad_norm: 0.5
+  update_epochs: 4
+  minibatch_size: 1024    # = --batch-size
+  target_kl: 0.03
+  embed_dim: 16
+  hidden_dim: 256
+
+lobby:
+  # Curriculum : la phase active est la première dont `until` (fraction du budget de parties)
+  # dépasse la progression. Sièges : learner (policy entraînée), frozen (ancienne version figée,
+  # self-play), scripted (bot heuristique), random (aléatoire). Total = 8.
+  frozen_pool_size: 5
+  frozen_snapshot_every: 10
+  curriculum:
+    - {until: 0.15, learner: 2, scripted: 3, random: 3}
+    - {until: 0.70, learner: 2, scripted: 6}
+    - {until: 1.00, learner: 2, frozen: 1, scripted: 5}
+
+reward:
+  # Poids des termes (0 = désactivé). Détails : src/tft_goat/agent/reward.py
+  # Historique (6048 parties chacun, contenu synthétique ; éval 1000 parties vs 7 scripted,
+  # policy échantillonnée, mêmes seeds — détail : reports/benchmark_report.md) :
+  #   v0 sparse (placement seul)                         -> 5.18 place moy., Top-4 38.5 %
+  #   v1 interest=0.05, excess_gold=0                    -> 4.19, Top-4 55.8 %
+  #      diagnostic : la policy thésaurise 110–170 or et sous-level (6.6 vs 8.5 au stage 5)
+  #   v2 interest=0.03, excess_gold=0.05   (RETENU)      -> 3.73 (seed 1 : 3.65), Top-4 ~65 %
+  #   v3 = v2 + placement=2.0, excess_gold=0.1           -> 3.76, Top-4 63.2 % (≈ v2, pas mieux)
+  placement: 1.0          # reward terminal de l'env : 1er +1 … 8e -1
+  round_survival: 0.02    # par round traversé vivant
+  hp_loss: 0.5            # × PV perdus / 100
+  interest: 0.03          # × intérêts touchés / 5
+  synergy: 0.05           # × Δ Σ paliers de traits actifs
+  star_up: 0.1            # × Δ potentiel d'étoiles (2★ = 1, 3★ = 4)
+  board_fill: 0.1         # × slots de board vides / cap, à chaque combat PvP
+  excess_gold: 0.05       # × (or banqué au-delà de 50) / 50, par round

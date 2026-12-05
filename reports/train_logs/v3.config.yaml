@@ -1,0 +1,56 @@
+run:
+  out: runs/v3
+  seed: 0
+  device: auto
+  torch_threads: 1
+  total_games: 6000
+  games_per_iter: 96
+  checkpoint_every: 10
+  eval_every: 10
+  eval_games: 64
+  resume: null
+env:
+  content: synthetic
+  resolver: default
+  surrogate: runs/surrogate/combatnet.pt
+collect:
+  num_workers: 3
+  num_envs: 48
+ppo:
+  lr: 0.0003
+  anneal_lr: true
+  gamma: 0.995
+  gae_lambda: 0.95
+  clip_coef: 0.2
+  value_coef: 0.5
+  entropy_coef: 0.01
+  max_grad_norm: 0.5
+  update_epochs: 4
+  minibatch_size: 1024
+  target_kl: 0.03
+  embed_dim: 16
+  hidden_dim: 256
+lobby:
+  frozen_pool_size: 5
+  frozen_snapshot_every: 10
+  curriculum:
+  - until: 0.15
+    learner: 2
+    scripted: 3
+    random: 3
+  - until: 0.7
+    learner: 2
+    scripted: 6
+  - until: 1.0
+    learner: 2
+    frozen: 1
+    scripted: 5
+reward:
+  placement: 2.0
+  round_survival: 0.02
+  hp_loss: 0.5
+  interest: 0.03
+  synergy: 0.05
+  star_up: 0.1
+  board_fill: 0.1
+  excess_gold: 0.1

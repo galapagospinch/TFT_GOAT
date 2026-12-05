@@ -1,0 +1,25 @@
+# Config de smoke test : quelques secondes sur CPU, vérifie le pipeline de bout en bout.
+run:
+  out: runs/ppo_smoke
+  total_games: 16
+  games_per_iter: 8
+  checkpoint_every: 1
+  eval_every: 2
+  eval_games: 8
+  torch_threads: 1
+collect:
+  num_workers: 0
+  num_envs: 8
+ppo:
+  minibatch_size: 256
+  update_epochs: 2
+lobby:
+  curriculum:
+    - {until: 0.5, learner: 2, scripted: 3, random: 3}
+    - {until: 1.0, learner: 2, frozen: 1, scripted: 5}
+  frozen_snapshot_every: 1
+reward:
+  placement: 1.0
+  hp_loss: 0.5
+  synergy: 0.05
+  star_up: 0.1

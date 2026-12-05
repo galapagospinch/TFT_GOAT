@@ -25,12 +25,14 @@ Status legend: ✅ done · 🔧 in progress · ⏳ planned · ⏸️ optional/ou
 ## 🔧 In progress — the big open challenges
 
 ### 1. Train the agent to actually be good 🙋 help wanted · `RL`
-**This is the headline problem.** The pipeline is complete and the agent crushes random, but it
-**still loses to the scripted opponent** (top-4 ~40%). We need training at scale: large rollouts,
-hyperparameter tuning, and possibly a curriculum against the scripted bot.
-- Profile and scale the self-play loop.
-- Reward shaping experiments (economy priors, placement).
-- Better evaluation harness + tracking (win-rate curves vs. random *and* scripted).
+**This is the headline problem.** Progress (branch `feat/ppo-training-benchmark`, see
+[`docs/DIAGNOSIS.md`](docs/DIAGNOSIS.md) and [`reports/benchmark_report.md`](reports/benchmark_report.md)):
+on **synthetic content** the agent now beats 7 scripted bots (avg place ~3.7, top-4 ~65%, win ~21%)
+after 6k games with mixed lobbies + curriculum + configurable reward shaping.
+- ✅ Profile and scale the loop: decision-only transitions, `step_core`, multiprocess runners (~10–20× games/s).
+- ✅ Reward shaping experiments (`configs/ppo_train.yaml`, sparse vs shaped ablation).
+- ✅ Evaluation harness (`tft_goat.scripts.evaluate`: placement, top-4, win, survival, per-stage eco).
+- ⏳ Repeat on **real Set 17 content** (`--set env.content=real`) with the heuristic / neural resolver.
 
 ### 2. Fill in the combat long-tail 🙋 help wanted · `game-knowledge` · `good first issue`
 The engine uses real data for stats + abilities, but a long tail of effects still falls back to a

@@ -91,9 +91,15 @@ python -m pytest -q
 # 3. Play a full random 8-player game (Set 17)
 python -m tft_goat.scripts.random_rollout
 
-# 4. Train a PPO agent (eval vs random AND vs a scripted opponent)
-python -m tft_goat.scripts.train --content real --resolver neural \
-    --surrogate runs/surrogate/combatnet.pt --iterations 20
+# 4. Train a PPO agent: mixed lobbies (learner + scripted + frozen self-play), curriculum,
+#    configurable dense reward shaping, multiprocess collection (configs/ppo_train.yaml)
+python -m tft_goat.scripts.train --config configs/ppo_train.yaml --device cpu --num-workers 3
+#    Colab T4: --device cuda --num-workers 2 --batch-size 4096 ; real Set 17 content:
+#    --set env.content=real --set env.resolver=heuristic   (legacy flags still accepted)
+
+# 5. Benchmark a checkpoint vs 7 scripted bots -> reports/benchmark_report.{md,json}
+python -m tft_goat.scripts.evaluate --checkpoint runs/ppo/policy_final.pt \
+    --games 400 --num-workers 3 --both-modes --baselines
 ```
 
 Train the combat surrogate against the **real engine** (faithful ground truth):
@@ -119,7 +125,7 @@ python -m tft_goat.scripts.train_surrogate --source riot --matches data/matches/
 |---|---|---|
 | 1. Data & Knowledge Layer | ✅ | CommunityDragon Set 17 content, shop odds, Riot match-v1 collector |
 | 2. Macro Environment + placeholder combat | ✅ | Playable end-to-end PettingZoo 8-player env |
-| 3. RL Agent (PPO self-play) | ✅ pipeline / 🔧 strength | Beats random; **still loses to scripted** (top-4 ~40%) — needs training at scale |
+| 3. RL Agent (PPO self-play) | ✅ pipeline / 🔧 strength | Mixed-lobby PPO + reward shaping **beats the scripted bot on synthetic content** (avg place 3.65–3.73, top-4 ~65% vs 7 scripted, [report](reports/benchmark_report.md)); real Set 17 content run pending |
 | 4. Combat surrogate | ✅ | `CombatNet` on real games (val ~0.85) via `NeuralResolver` |
 | 5. Items & augments in env + hybrid surrogate | ✅ | Robust hybrid surrogate (real val ~0.88), agent ~1.5–2 placement vs 4.5 random |
 | 6. Real tick-by-tick engine | 🔧 | Core shipped; ability/item/augment long-tail being filled in |

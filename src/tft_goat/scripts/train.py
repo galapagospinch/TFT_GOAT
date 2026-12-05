@@ -1,107 +1,205 @@
-"""Entrainement PPO self-play sur TftEnv.
+"""Entraînement PPO : lobbies mixtes (learner + scripted/random + self-play figé), curriculum,
+reward shaping configurable, collecte multi-workers, checkpoints réguliers.
 
 Usage :
+  # config YAML (recommandé)
+  .venv/bin/python -m tft_goat.scripts.train --config configs/ppo_train.yaml
+  # Colab T4
+  .venv/bin/python -m tft_goat.scripts.train --config configs/ppo_train.yaml --device cuda \
+      --num-workers 2 --batch-size 2048
+  # surcharge fine
+  .venv/bin/python -m tft_goat.scripts.train --config configs/ppo_train.yaml \
+      --set reward.hp_loss=0.5 --set run.total_games=1000
+  # ancien usage (toujours accepté)
   .venv/bin/python -m tft_goat.scripts.train --content synthetic --iterations 30
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+import time
 from pathlib import Path
 
 import numpy as np
 import torch
 
-from ..agent.config import PPOConfig
-from ..agent.evaluate import eval_vs_opponents, eval_vs_random
+from ..agent.benchmark import run_benchmark
+from ..agent.checkpoint import load_checkpoint, save_checkpoint
+from ..agent.collect import FrozenPool, play_games
 from ..agent.network import ActorCritic
 from ..agent.ppo import ppo_update
-from ..agent.rollout import collect_games
-from ..data.content import load_set
-from ..data.datatft import load_meta_stats
-from ..data.sample import build_sample_content
-from ..env.combat import HeuristicResolver
-from ..env.tft_env import TftEnv
-from ..surrogate.net import CombatNet
-from ..surrogate.resolver import NeuralResolver
+from ..agent.reward import RewardConfig
+from ..agent.runner import EnvSpec
+from ..agent.train_config import (
+    dump_config,
+    load_config,
+    lobby_at,
+    ppo_config,
+    resolve_device,
+)
+from ..agent.vec import make_vec_runner
 
 
-def make_env(args) -> TftEnv:
-    content = build_sample_content() if args.content == "synthetic" else load_set()
-    env = TftEnv(set_content=content)
-    if args.resolver == "neural":
-        assert args.content == "real", "le surrogate neural exige --content real"
-        ck = torch.load(args.surrogate, weights_only=False)
-        net = CombatNet(ck["n_champ"], ck["n_trait"])
-        net.load_state_dict(ck["state_dict"])
-        env.resolver = NeuralResolver(net, env.encoder, args.device)
-        print(f"combat = NeuralResolver ({args.surrogate})")
-    elif args.resolver == "heuristic" and args.content == "real":
-        env.resolver = HeuristicResolver(load_meta_stats())
-        print("combat = HeuristicResolver ancre datatft")
-    return env
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(description="PPO self-play / mixed-lobby trainer")
+    p.add_argument("--config", default=None, help="YAML (ex. configs/ppo_train.yaml)")
+    p.add_argument("--set", action="append", default=[], metavar="a.b=v",
+                   help="surcharge de config (répétable)")
+    p.add_argument("--device", default=None, help="auto | cpu | cuda")
+    p.add_argument("--batch-size", type=int, default=None, help="taille de minibatch PPO")
+    p.add_argument("--num-workers", type=int, default=None, help="processus de simulation (0 = in-process)")
+    p.add_argument("--num-envs", type=int, default=None, help="parties simulées en parallèle")
+    p.add_argument("--checkpoint-every", type=int, default=None, help="itérations entre checkpoints")
+    p.add_argument("--total-games", type=int, default=None, help="budget d'épisodes (parties)")
+    p.add_argument("--games-per-iter", type=int, default=None)
+    p.add_argument("--out", default=None)
+    p.add_argument("--seed", type=int, default=None)
+    p.add_argument("--resume", default=None, help="checkpoint à reprendre")
+    p.add_argument("--torch-threads", type=int, default=None)
+    # compat avec l'ancien CLI
+    p.add_argument("--content", choices=["synthetic", "real"], default=None)
+    p.add_argument("--resolver", choices=["default", "heuristic", "neural"], default=None)
+    p.add_argument("--surrogate", default=None)
+    p.add_argument("--iterations", type=int, default=None, help="(compat) = total_games / games_per_iter")
+    p.add_argument("--rollout-steps", type=int, default=None, help="(compat, ignoré)")
+    p.add_argument("--eval-games", type=int, default=None)
+    p.add_argument("--eval-every", type=int, default=None)
+    return p
 
 
-def train(args) -> None:
-    cfg = PPOConfig(
-        rollout_steps=args.rollout_steps,
-        device=args.device,
-        seed=args.seed,
-    )
-    torch.manual_seed(cfg.seed)
-    np.random.seed(cfg.seed)
+def resolve_args(args) -> dict:
+    sets = list(args.set)
+    direct = {
+        "run.device": args.device, "ppo.minibatch_size": args.batch_size,
+        "collect.num_workers": args.num_workers, "collect.num_envs": args.num_envs,
+        "run.checkpoint_every": args.checkpoint_every, "run.total_games": args.total_games,
+        "run.games_per_iter": args.games_per_iter, "run.out": args.out, "run.seed": args.seed,
+        "run.resume": args.resume, "run.torch_threads": args.torch_threads,
+        "env.content": args.content, "env.resolver": args.resolver, "env.surrogate": args.surrogate,
+        "run.eval_games": args.eval_games, "run.eval_every": args.eval_every,
+    }
+    pre = [f"{k}={json.dumps(v)}" for k, v in direct.items() if v is not None]
+    cfg = load_config(args.config, pre + sets)
+    if args.iterations is not None:
+        cfg["run"]["total_games"] = args.iterations * cfg["run"]["games_per_iter"]
+    return cfg
 
-    env = make_env(args)
-    policy = ActorCritic(
-        n_champ=env.encoder.n_champ,
-        n_trait=env.encoder.n_trait,
-        embed_dim=cfg.embed_dim,
-        hidden_dim=cfg.hidden_dim,
-    ).to(cfg.device)
-    optimizer = torch.optim.Adam(policy.parameters(), lr=cfg.lr)
 
-    out = Path(args.out)
+def _fmt_terms(terms: dict[str, float]) -> str:
+    return " ".join(f"{k}={v:+.2f}" for k, v in sorted(terms.items()))
+
+
+def train(cfg: dict) -> dict:
+    run = cfg["run"]
+    device = resolve_device(run["device"])
+    if run.get("torch_threads"):
+        torch.set_num_threads(int(run["torch_threads"]))
+    pcfg = ppo_config(cfg, device)
+    torch.manual_seed(pcfg.seed)
+    np.random.seed(pcfg.seed)
+    rng = np.random.default_rng(pcfg.seed)
+
+    env_spec = EnvSpec(**cfg["env"])
+    reward_cfg = RewardConfig.from_dict(cfg["reward"])
+    probe = env_spec.make()
+    policy = ActorCritic(probe.encoder.n_champ, probe.encoder.n_trait,
+                         pcfg.embed_dim, pcfg.hidden_dim).to(device)
+    optimizer = torch.optim.Adam(policy.parameters(), lr=pcfg.lr, eps=1e-5)
+    del probe
+
+    out = Path(run["out"])
     out.mkdir(parents=True, exist_ok=True)
+    dump_config(cfg, out / "config.yaml")
 
-    base = eval_vs_random(policy, env, n_games=args.eval_games, device=cfg.device)
-    print(f"baseline (agent NON entraine) : placement moyen {base['mean_placement']:.2f} "
-          f"(random ~4.5)")
-    for it in range(1, args.iterations + 1):
-        batch = collect_games(
-            env, policy, cfg.rollout_steps, cfg.gamma, cfg.gae_lambda, cfg.device
-        )
-        metrics = ppo_update(policy, optimizer, batch, cfg)
-        print(
-            f"it {it:3d} | transitions {len(batch):5d} | parties {batch.n_games:3d} "
-            f"| reward/partie {batch.mean_game_reward:+.3f} | len {batch.mean_game_len:6.1f} "
-            f"| pi {metrics['policy_loss']:+.3f} v {metrics['value_loss']:.3f} "
-            f"H {metrics['entropy']:.3f}"
-        )
-        if it % args.eval_every == 0 or it == args.iterations:
-            ev = eval_vs_random(policy, env, n_games=args.eval_games, device=cfg.device)
-            sc = eval_vs_opponents(policy, env, "scripted", n_games=args.eval_games, device=cfg.device)
-            print(
-                f"     EVAL vs random {ev['mean_placement']:.2f} (top4 {ev['top4_rate']:.2f}) "
-                f"| vs scripté {sc['mean_placement']:.2f} (top4 {sc['top4_rate']:.2f})"
-            )
-            torch.save(policy.state_dict(), out / f"policy_it{it}.pt")
-    torch.save(policy.state_dict(), out / "policy_final.pt")
-    print(f"checkpoints dans {out}/")
+    games_seen, it0 = 0, 0
+    if run.get("resume"):
+        ck = load_checkpoint(run["resume"], device)
+        policy.load_state_dict(ck["state_dict"])
+        if "optimizer" in ck:
+            optimizer.load_state_dict(ck["optimizer"])
+        games_seen, it0 = int(ck.get("games_seen", 0)), int(ck.get("iteration", 0))
+        print(f"reprise depuis {run['resume']} (it {it0}, {games_seen} parties)")
+
+    total, gpi = int(run["total_games"]), int(run["games_per_iter"])
+    n_iters = max(1, -(-(total - games_seen) // gpi))
+    coll = cfg["collect"]
+    vec = make_vec_runner(min(int(coll["num_envs"]), gpi), int(coll["num_workers"]), env_spec, reward_cfg)
+    pool = FrozenPool(int(cfg["lobby"]["frozen_pool_size"]))
+    env_meta = {"content": env_spec.content, "resolver": env_spec.resolver}
+    history: list[dict] = []
+    log_path = out / "train_log.jsonl"
+    print(f"device={device} workers={coll['num_workers']} envs={coll['num_envs']} "
+          f"budget={total} parties ({n_iters} it × {gpi}) reward={reward_cfg.to_dict()}")
+    t_start = time.time()
+    try:
+        for k in range(1, n_iters + 1):
+            it = it0 + k
+            progress = games_seen / max(1, total)
+            if pcfg.lr and cfg["ppo"].get("anneal_lr", True):
+                for g in optimizer.param_groups:
+                    g["lr"] = pcfg.lr * max(0.05, 1.0 - progress)
+            lobby = lobby_at(cfg, progress)
+            t0 = time.time()
+            policy.eval()
+            batch, st = play_games(vec, policy, gpi, lambda _i, lb=lobby: lb, device=device,
+                                   seed=pcfg.seed * 1_000_003 + games_seen, frozen_pool=pool,
+                                   gamma=pcfg.gamma, lam=pcfg.gae_lambda)
+            t_col = time.time() - t0
+            policy.train()
+            t1 = time.time()
+            metrics = ppo_update(policy, optimizer, batch, pcfg) if len(batch) else {}
+            t_upd = time.time() - t1
+            games_seen += st.n_games
+            rec = {
+                "iteration": it, "games_seen": games_seen, "lobby": lobby.__dict__,
+                "transitions": len(batch), "learner_mean_placement": st.mean_placement("learner"),
+                "learner_top4": st.top4("learner"),
+                "scripted_mean_placement": st.mean_placement("scripted"),
+                "mean_return": st.mean_learner_return, "decisions_per_traj": st.mean_decisions,
+                "reward_terms": st.reward_terms, "collect_s": t_col, "update_s": t_upd,
+                "games_per_s": st.n_games / max(t_col, 1e-9), **metrics,
+            }
+            print(f"it {it:4d} | games {games_seen:5d} | lobby L{lobby.learner}/F{lobby.frozen}/"
+                  f"S{lobby.scripted}/R{lobby.random} | learner place {rec['learner_mean_placement']:.2f} "
+                  f"top4 {rec['learner_top4']:.2f} | ret {st.mean_learner_return:+.2f} "
+                  f"[{_fmt_terms(st.reward_terms)}] | trans {len(batch)} | "
+                  f"{rec['games_per_s']:.2f} g/s upd {t_upd:.1f}s | "
+                  f"H {metrics.get('entropy', 0):.2f} kl {metrics.get('approx_kl', 0):.3f}", flush=True)
+
+            snap_every = int(cfg["lobby"]["frozen_snapshot_every"])
+            if snap_every and it % snap_every == 0:
+                pool.add(policy)
+            if run["eval_every"] and (it % int(run["eval_every"]) == 0 or k == n_iters):
+                policy.eval()
+                ev = run_benchmark(policy, env_spec, int(run["eval_games"]), hero="policy",
+                                   opponents="scripted", num_workers=int(coll["num_workers"]),
+                                   num_envs=int(coll["num_envs"]), seed=900_000 + it * 1000,
+                                   device=device)
+                h = ev["hero_stats"]
+                rec["eval_vs_scripted"] = {k2: h[k2] for k2 in ("mean_placement", "top4_rate", "win_rate")}
+                print(f"     EVAL vs 7 scripted ({ev['n_games']} parties) : place {h['mean_placement']:.2f} "
+                      f"top4 {h['top4_rate']:.2f} win {h['win_rate']:.2f}", flush=True)
+            history.append(rec)
+            with log_path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(rec) + "\n")
+            if it % int(run["checkpoint_every"]) == 0 or k == n_iters:
+                save_checkpoint(out / f"policy_it{it}.pt", policy, optimizer=optimizer, env=env_meta,
+                                iteration=it, games_seen=games_seen, train_config=cfg, metrics=rec)
+                save_checkpoint(out / "policy_last.pt", policy, optimizer=optimizer, env=env_meta,
+                                iteration=it, games_seen=games_seen, train_config=cfg, metrics=rec)
+    finally:
+        vec.close()
+    final = save_checkpoint(out / "policy_final.pt", policy, optimizer=optimizer, env=env_meta,
+                            iteration=it0 + n_iters, games_seen=games_seen, train_config=cfg,
+                            metrics=history[-1] if history else {})
+    print(f"terminé en {time.time() - t_start:.0f}s — {games_seen} parties — checkpoint {final}")
+    return {"history": history, "checkpoint": str(final), "games_seen": games_seen}
 
 
 def main() -> None:
-    p = argparse.ArgumentParser()
-    p.add_argument("--content", choices=["synthetic", "real"], default="synthetic")
-    p.add_argument("--resolver", choices=["default", "heuristic", "neural"], default="default")
-    p.add_argument("--surrogate", default="runs/surrogate/combatnet.pt")
-    p.add_argument("--iterations", type=int, default=30)
-    p.add_argument("--rollout-steps", type=int, default=4096)
-    p.add_argument("--eval-games", type=int, default=30)
-    p.add_argument("--eval-every", type=int, default=10)
-    p.add_argument("--device", default="cpu")
-    p.add_argument("--seed", type=int, default=0)
-    p.add_argument("--out", default="runs/ppo")
-    train(p.parse_args())
+    args = build_parser().parse_args()
+    train(resolve_args(args))
 
 
 if __name__ == "__main__":

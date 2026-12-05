@@ -41,6 +41,12 @@ def build_sample_content() -> SetContent:
         "cmp_bow": Item(api_name="cmp_bow", name="Bow", composition=()),
         "it_combined": Item(api_name="it_combined", name="Combined",
                             composition=("cmp_bf", "cmp_bow"), effects={"AD": 0.5}),
+        # comme dans le vrai TFT, TOUTE paire de composants a une recette (sinon des composants
+        # identiques ne pouvaient jamais etre combines dans le contenu synthetique)
+        "it_bf_bf": Item(api_name="it_bf_bf", name="BFBF",
+                         composition=("cmp_bf", "cmp_bf"), effects={"AD": 0.8}),
+        "it_bow_bow": Item(api_name="it_bow_bow", name="BowBow",
+                           composition=("cmp_bow", "cmp_bow"), effects={"AS": 0.8}),
     }
     # quelques augments avec tiers varies + 1 God Augment (doit etre exclu du pool regulier)
     augments = {
