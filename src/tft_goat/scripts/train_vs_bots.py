@@ -26,7 +26,7 @@ from ..agent.bot_eval import eval_vs_bots
 from ..agent.bot_rollout import RewardConfig, collect_vs_bots
 from ..agent.config import PPOConfig
 from ..agent.factory import ENCODER_TYPES, build_policy, n_params, save_checkpoint
-from ..agent.ppo import ppo_update
+from ..agent.ppo_fast import ppo_update_fast
 from ..data.content import load_set
 from ..data.sample import build_sample_content
 from ..env.tft_env import TftEnv
@@ -109,7 +109,7 @@ def train(cfg: dict[str, Any]) -> Path:
             agent_seats=int(t_cfg["agent_seats"]), rng=rng, seed_offset=seed * 1_000_000 + it * 1000,
         )
         episodes += st["episodes"]
-        m = ppo_update(policy, optimizer, batch, pcfg)
+        m = ppo_update_fast(policy, optimizer, batch, pcfg)
         ev_var = float(
             1 - np.var(batch.returns - batch.values) / (np.var(batch.returns) + 1e-8)
         )
@@ -117,14 +117,15 @@ def train(cfg: dict[str, Any]) -> Path:
             "type": "train", "iter": it, "episodes": episodes, "transitions": len(batch),
             "mean_placement": st["mean_placement"], "top4_rate": st["top4_rate"],
             "win_rate": st["win_rate"], "entropy": m["entropy"], "value_loss": m["value_loss"],
-            "policy_loss": m["policy_loss"], "explained_var": ev_var, "lr": lr,
+            "policy_loss": m["policy_loss"], "approx_kl": m["approx_kl"],
+            "clipfrac": m["clipfrac"], "explained_var": ev_var, "lr": lr,
             "elapsed_s": round(time.time() - t0, 1), "action_hist": st["action_hist"],
         }
         log(rec)
         print(
             f"it {it:3d} ep {episodes:5d} | place {st['mean_placement']:.2f} "
             f"top4 {st['top4_rate']:.2f} | H {m['entropy']:.3f} V {m['value_loss']:.4f} "
-            f"EV {ev_var:+.2f} | trans {len(batch):5d} | {time.time() - t0:6.0f}s",
+            f"EV {ev_var:+.2f} KL {m['approx_kl']:.4f} | trans {len(batch):5d} | {time.time() - t0:6.0f}s",
             flush=True,
         )
 
