@@ -13,6 +13,7 @@ import numpy as np
 import torch
 
 from ..agent.config import PPOConfig
+from ..agent.factory import ENCODER_TYPES, build_policy
 from ..agent.evaluate import eval_vs_opponents, eval_vs_random
 from ..agent.network import ActorCritic
 from ..agent.ppo import ppo_update
@@ -52,12 +53,15 @@ def train(args) -> None:
     np.random.seed(cfg.seed)
 
     env = make_env(args)
-    policy = ActorCritic(
-        n_champ=env.encoder.n_champ,
-        n_trait=env.encoder.n_trait,
-        embed_dim=cfg.embed_dim,
-        hidden_dim=cfg.hidden_dim,
-    ).to(cfg.device)
+    if args.encoder_type == "attention":
+        policy = build_policy("attention", env, {}).to(cfg.device)
+    else:
+        policy = ActorCritic(
+            n_champ=env.encoder.n_champ,
+            n_trait=env.encoder.n_trait,
+            embed_dim=cfg.embed_dim,
+            hidden_dim=cfg.hidden_dim,
+        ).to(cfg.device)
     optimizer = torch.optim.Adam(policy.parameters(), lr=cfg.lr)
 
     out = Path(args.out)
@@ -98,6 +102,7 @@ def main() -> None:
     p.add_argument("--rollout-steps", type=int, default=4096)
     p.add_argument("--eval-games", type=int, default=30)
     p.add_argument("--eval-every", type=int, default=10)
+    p.add_argument("--encoder-type", choices=ENCODER_TYPES, default="mlp")
     p.add_argument("--device", default="cpu")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--out", default="runs/ppo")

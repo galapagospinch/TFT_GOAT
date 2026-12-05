@@ -1,0 +1,49 @@
+# PPO + encodeur à attention (Entity/Token Transformer) contre les bots scriptés.
+# Usage : .venv/bin/python -m tft_goat.scripts.train_vs_bots --config configs/attention_ppo.yaml
+# `--encoder-type mlp` réutilise exactement le même pipeline avec l'ancien MLP (comparaison).
+encoder_type: attention
+content: synthetic        # synthetic (data/sample.py) | real (exige le snapshot CDragon)
+
+model:
+  # attention
+  d_model: 64
+  n_heads: 4
+  n_layers: 2
+  ff_mult: 2
+  dropout: 0.0
+  use_champion_tables: true   # traits multi-hot + coût par champion (data statique du set)
+  # mlp (utilisé si encoder_type: mlp)
+  embed_dim: 16
+  hidden_dim: 256
+
+ppo:
+  lr: 3.0e-4
+  lr_anneal: true
+  gamma: 0.997
+  gae_lambda: 0.95
+  clip_coef: 0.2
+  value_coef: 0.5
+  entropy_coef: 0.01
+  max_grad_norm: 0.5
+  update_epochs: 4
+  minibatch_size: 512
+
+reward:
+  placement: 1.0      # (4.5 - placement) / 3.5, terminal
+  top4_bonus: 0.0
+  first_bonus: 0.0
+  hp_delta: 0.0       # shaping : variation de PV / 100 à chaque combat
+
+opponents:            # mélange (par siège) des bots adverses à l'entraînement
+  scripted: 1.0
+  random: 0.0
+
+train:
+  total_episodes: 1000    # trajectoires de l'agent (1 par siège contrôlé et par partie)
+  episodes_per_iter: 32
+  agent_seats: 1
+  n_envs: 16
+  eval_every: 5           # itérations
+  eval_games: 24          # éval greedy vs 7 bots scriptés (rotation de siège)
+  seed: 0
+  out: runs/attention_ppo

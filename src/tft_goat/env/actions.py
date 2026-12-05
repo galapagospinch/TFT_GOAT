@@ -124,8 +124,14 @@ def legal_mask(state: GameState, player: PlayerState) -> np.ndarray:
         mask[FIELD_BENCH_START + i] = i < len(player.bench) and len(player.board) < player.board_cap
     for i in range(_BENCH_SLOTS):
         mask[BENCH_BOARD_START + i] = i < len(player.board) and player.bench_has_room()
-    mask[EQUIP] = len(player.components) >= COMPONENTS_PER_ITEM and any(
-        u.items < ITEMS_MAX for u in player.board
+    # EQUIP n'est légal que s'il a un effet : il faut aussi une RECETTE pour la paire des 2
+    # premiers composants (sinon `_equip` est un no-op et l'action devient un « stall » gratuit
+    # qui bloque la phase de planification jusqu'au cap MAX_PLANNING_STEPS).
+    mask[EQUIP] = (
+        len(player.components) >= COMPONENTS_PER_ITEM
+        and any(u.items < ITEMS_MAX for u in player.board)
+        and combine_components(player.components[0], player.components[1], state.set_content)
+        is not None
     )
     return mask
 
