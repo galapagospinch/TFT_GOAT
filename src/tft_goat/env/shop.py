@@ -61,23 +61,44 @@ class Pool:
         return sum(self._remaining.values())
 
 
+# --- tirage pondere : chemin rapide, BIT-EXACT vs Generator.choice(a, p=...) ---------------
+# `Generator.choice(a, p=p)` (taille None) fait exactement : cdf = p.cumsum(); cdf /= cdf[-1];
+# u = rng.random(); idx = cdf.searchsorted(u, side="right"). On reproduit ces operations a
+# l'identique (memes flottants, MEME consommation du flux RNG) sans le cout de validation /
+# conversion de `choice` (~10 us par appel, 1er poste du shop au profilage, cf.
+# docs/PERF_PROFILE.md). Pinne par tests/test_fast_env.py::test_roll_shop_bit_exact.
+_COST_CDF_CACHE: dict[int, tuple[tuple[int, ...], np.ndarray]] = {}
+
+
+def _cost_cdf(level: int) -> tuple[tuple[int, ...], np.ndarray]:
+    cached = _COST_CDF_CACHE.get(level)
+    if cached is None:
+        odds = roll_odds(level)
+        costs = tuple(odds.keys())
+        cdf = np.array([odds[c] for c in costs], dtype=float).cumsum()
+        cdf /= cdf[-1]
+        cached = _COST_CDF_CACHE[level] = (costs, cdf)
+    return cached
+
+
 def _pick_cost(level: int, rng: np.random.Generator) -> int:
-    odds = roll_odds(level)
-    costs = list(odds.keys())
-    probs = np.array([odds[c] for c in costs], dtype=float)
-    return int(rng.choice(costs, p=probs))
+    costs, cdf = _cost_cdf(level)
+    return int(costs[int(cdf.searchsorted(rng.random(), side="right"))])
 
 
 def roll_shop(level: int, pool: Pool, rng: np.random.Generator) -> list[str | None]:
     """Tire SHOP_SIZE slots ponderes par les copies restantes (sans consommer le pool)."""
     slots: list[str | None] = []
+    remaining = pool._remaining
     for _ in range(SHOP_SIZE):
         cost = _pick_cost(level, rng)
-        champs = [c for c in pool.champions_of_cost(cost) if pool.remaining(c) > 0]
+        champs = [c for c in pool.champions_of_cost(cost) if remaining.get(c, 0) > 0]
         if not champs:
             slots.append(None)
             continue
-        weights = np.array([pool.remaining(c) for c in champs], dtype=float)
+        weights = np.array([remaining[c] for c in champs], dtype=float)
         weights /= weights.sum()
-        slots.append(str(rng.choice(champs, p=weights)))
+        cdf = weights.cumsum()
+        cdf /= cdf[-1]
+        slots.append(champs[int(cdf.searchsorted(rng.random(), side="right"))])
     return slots
