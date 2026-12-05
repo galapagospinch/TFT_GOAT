@@ -39,6 +39,7 @@ from tft_goat.env.economy import (
     SHOP_SIZE,
     XP_BUY_COST,
 )
+from tft_goat.env.actions import legal_mask as _ref_legal_mask
 from tft_goat.env.encoding import (
     GOD_FEATS,
     GOD_VOTE_SLOTS,
@@ -146,7 +147,9 @@ def fast_legal_mask(state: GameState, player: PlayerState, index: ContentIndex) 
     if len(player.components) >= COMPONENTS_PER_ITEM:
         for u in player.board:
             if u.items < ITEMS_MAX:
-                mask[EQUIP] = True
+                # Cas rare : on délègue la décision EQUIP à la règle de référence pour ne
+                # jamais diverger si elle évolue (ex. exigence d'une recette valide).
+                mask[EQUIP] = bool(_ref_legal_mask(state, player)[EQUIP])
                 break
     return mask
 
