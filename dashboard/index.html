@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TFT_GOAT — Replay Viewer</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f5f5f4;
+  --surface-1: #ffffff;
+  --surface-2: #f0f0ef;
+  --border: #e2e2e0;
+  --grid: #ececea;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --accent: #257de0;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+  --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
+  --c1: #9a9a9a; --c2: #2f9e44; --c3: #1c7ed6; --c4: #9c36b5; --c5: #e8a400;
+  --good: #2f9e44; --bad: #e03131;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --surface-2: #222222;
+    --border: #333333; --grid: #2a2a2a;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --accent: #338ced;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+    --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --surface-0: #111111; --surface-1: #191919; --surface-2: #222222;
+  --border: #333333; --grid: #2a2a2a;
+  --text-primary: #efefef; --text-secondary: #9c9c9c; --accent: #338ced;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+  --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", sans-serif; }
+.viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh; }
+header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 20px;
+  background: var(--surface-1); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5; }
+header h1 { font-size: 16px; margin: 0 12px 0 0; }
+select, button, input[type=file] { font: inherit; color: inherit; }
+select, button { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; }
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+.muted { color: var(--text-secondary); }
+.small { font-size: 12px; }
+main { padding: 16px 20px 40px; display: grid; gap: 16px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.card h2 { font-size: 14px; margin: 0 0 10px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { font-weight: 600; color: var(--text-secondary); font-size: 12px; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr.sel { background: var(--surface-2); }
+tr.clickable { cursor: pointer; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.hpbar { position: relative; width: 120px; height: 8px; background: var(--grid); border-radius: 4px; overflow: hidden; display: inline-block; vertical-align: middle; }
+.hpbar > i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--good); border-radius: 4px; }
+.timeline { display: flex; align-items: center; gap: 12px; }
+.timeline input[type=range] { flex: 1; accent-color: var(--accent); }
+.stage { font-weight: 700; font-size: 18px; min-width: 64px; }
+.units { display: flex; flex-wrap: wrap; gap: 8px; }
+.unit { width: 104px; border: 2px solid var(--c1); border-radius: 8px; padding: 6px 7px; background: var(--surface-2); }
+.unit .nm { font-weight: 600; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unit .st { color: #e8a400; letter-spacing: 1px; font-size: 12px; }
+.unit .it { font-size: 11px; color: var(--text-secondary); }
+.cost1 { border-color: var(--c1); } .cost2 { border-color: var(--c2); } .cost3 { border-color: var(--c3); }
+.cost4 { border-color: var(--c4); } .cost5 { border-color: var(--c5); }
+.chip { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); margin: 2px 4px 2px 0; font-size: 12px; }
+.chip b { font-weight: 700; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; margin-top: 6px; }
+.legend span { cursor: pointer; }
+.legend span.dim { opacity: .35; }
+svg text { fill: var(--text-secondary); font-size: 11px; }
+.tooltip { position: fixed; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: 8px; padding: 6px 9px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.15); display: none; z-index: 20; }
+#drop { border: 2px dashed var(--border); border-radius: 10px; padding: 28px; text-align: center; }
+#drop.over { border-color: var(--accent); }
+.actions-list { max-height: 260px; overflow: auto; font-size: 12px; }
+.actions-list div { padding: 2px 0; border-bottom: 1px dashed var(--grid); }
+.tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); margin-right: 6px; }
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<header>
+  <h1>TFT_GOAT · Replay Viewer</h1>
+  <label class="small muted">리플레이
+    <select id="replaySelect"><option value="">(없음)</option></select>
+  </label>
+  <input type="file" id="fileInput" accept=".json,application/json" multiple class="small">
+  <span id="status" class="small muted"></span>
+  <span style="flex:1"></span>
+  <button id="themeBtn" class="small" title="라이트/다크 전환">◐ 테마</button>
+</header>
+
+<main>
+  <section id="drop" class="card">
+    <b>리플레이 JSON을 여기에 끌어다 놓거나</b> 위의 파일 선택을 사용하세요.<br>
+    <span class="muted small">로컬 서버(<code>python -m dashboard.serve</code>)로 열면 <code>replays/*.json</code> 목록이 자동으로 표시됩니다.</span>
+  </section>
+
+  <section id="statsCard" class="card hidden">
+    <h2>승률 통계 — 불러온 리플레이 <span id="nGames"></span>판, 좌석 유형별</h2>
+    <div class="grid2">
+      <div><table id="statsTable"></table>
+        <p class="small muted">평균 순위가 낮을수록 강함 (무작위 기대값 4.5). Top-4 = 상위 4위 이내 비율.</p></div>
+      <div><div id="placeChart"></div><div id="placeLegend" class="legend"></div></div>
+    </div>
+  </section>
+
+  <section id="replayView" class="hidden">
+    <div class="card">
+      <div class="timeline">
+        <button id="playBtn" title="재생/정지">▶</button>
+        <span class="stage" id="stageLbl">1-1</span>
+        <input type="range" id="slider" min="0" max="0" value="0">
+        <span class="small muted" id="roundInfo"></span>
+      </div>
+      <div class="small muted" id="replayMeta" style="margin-top:6px"></div>
+    </div>
+
+    <div class="grid2" style="margin-top:16px">
+      <div class="card">
+        <h2>로비 현황 <span class="muted small">(행 클릭 → 플레이어 선택)</span></h2>
+        <table id="lobbyTable"></table>
+      </div>
+      <div class="card">
+        <h2>이번 라운드 전투</h2>
+        <table id="fightTable"></table>
+        <div id="elimInfo" class="small muted" style="margin-top:8px"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h2 id="playerTitle">플레이어</h2>
+      <div class="grid3">
+        <div>
+          <div class="small muted">보드 (라운드 종료 시점)</div>
+          <div class="units" id="boardUnits"></div>
+          <div class="small muted" style="margin-top:10px">벤치</div>
+          <div class="units" id="benchUnits"></div>
+        </div>
+        <div>
+          <div class="small muted">활성 시너지 (등급 / 다음 단계)</div>
+          <div id="traitChips"></div>
+          <div class="small muted" style="margin-top:10px">증강 / 신</div>
+          <div id="augChips"></div>
+          <div class="small muted" style="margin-top:10px">라운드 시작 상점</div>
+          <div id="shopChips"></div>
+        </div>
+        <div>
+          <div class="small muted">이번 라운드 행동</div>
+          <div class="actions-list" id="actionList"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h2>골드 추이 (라운드 종료 시점)</h2><div id="goldChart"></div><div class="legend" id="goldLegend"></div></div>
+      <div class="card"><h2>체력 추이 (전투 후)</h2><div id="hpChart"></div><div class="legend" id="hpLegend"></div></div>
+      <div class="card"><h2>레벨 추이</h2><div id="lvlChart"></div><div class="legend" id="lvlLegend"></div></div>
+      <div class="card"><h2>행동 분포 (게임 전체, PASS 제외 비율)</h2><div id="actChart"></div><div class="legend" id="actLegend"></div></div>
+    </div>
+  </section>
+</main>
+<div class="tooltip" id="tip"></div>
+</div>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- état
+const S = { replays: {}, current: null, round: 0, player: "player_0", playing: null, hidden: new Set() };
+const $ = (id) => document.getElementById(id);
+const PLAYER_VARS = ["--s1","--s2","--s3","--s4","--s5","--s6","--s7","--s8"];
+const css = (v) => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(v).trim();
+const pColor = (pid) => css(PLAYER_VARS[parseInt(pid.split("_")[1] || "0", 10) % 8]);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const short = (pid) => "P" + pid.split("_")[1];
+
+// ---------------------------------------------------------------- chargement
+function addReplay(name, data) {
+  if (!data || data.schema !== "tft_goat.replay/1") { setStatus(`${name} : schéma inconnu`); return; }
+  S.replays[name] = data;
+  const sel = $("replaySelect");
+  if (![...sel.options].some((o) => o.value === name)) {
+    const o = document.createElement("option");
+    const pl = data.final.placements;
+    const seats = data.seats || {};
+    const ppo = Object.keys(seats).filter((k) => seats[k] !== "scripted" && seats[k] !== "unknown");
+    const tag = ppo.length ? ` — ${ppo.map((k) => `${short(k)}(${seats[k]})=${pl[k]}위`).join(", ")}` : "";
+    o.value = name; o.textContent = `${name}${tag}`;
+    sel.appendChild(o);
+  }
+  $("drop").classList.add("hidden");
+  renderStats();
+}
+function setStatus(t) { $("status").textContent = t; }
+
+async function loadFromServer() {
+  if (location.protocol === "file:") { setStatus("파일 모드 — JSON을 직접 불러오세요"); return; }
+  try {
+    const res = await fetch("/api/replays");
+    if (!res.ok) throw new Error(res.status);
+    const list = await res.json();
+    setStatus(`${list.length}개 리플레이 불러오는 중…`);
+    await Promise.all(list.filter((x) => !x.error).map(async (x) => {
+      const r = await fetch("/replays/" + encodeURIComponent(x.file));
+      addReplay(x.file, await r.json());
+    }));
+    setStatus(`${list.length}개 리플레이`);
+    const first = $("replaySelect").options[1];
+    if (first) { $("replaySelect").value = first.value; select(first.value); }
+  } catch (e) { setStatus("서버 목록 없음 — 파일을 직접 불러오세요"); }
+}
+
+function readFiles(files) {
+  [...files].forEach((f) => {
+    const rd = new FileReader();
+    rd.onload = () => {
+      try { addReplay(f.name, JSON.parse(rd.result)); if (!S.current) { $("replaySelect").value = f.name; select(f.name); } }
+      catch (e) { setStatus(`${f.name} : JSON invalide`); }
+    };
+    rd.readAsText(f);
+  });
+}
+$("fileInput").addEventListener("change", (e) => readFiles(e.target.files));
+const drop = $("drop");
+["dragenter","dragover"].forEach((ev) => document.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave","drop"].forEach((ev) => document.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+document.addEventListener("drop", (e) => readFiles(e.dataTransfer.files));
+$("replaySelect").addEventListener("change", (e) => select(e.target.value));
+$("themeBtn").addEventListener("click", () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  root.dataset.theme = dark ? "light" : "dark";
+  renderAll();
+});
+
+// ---------------------------------------------------------------- sélection
+function select(name) {
+  S.current = S.replays[name] || null;
+  $("replayView").classList.toggle("hidden", !S.current);
+  if (!S.current) return;
+  const R = S.current;
+  $("slider").max = R.rounds.length - 1;
+  S.round = Math.min(S.round, R.rounds.length - 1);
+  $("slider").value = S.round;
+  const seatTxt = Object.entries(R.seats).map(([k, v]) => `${short(k)}=${v}`).join(" · ");
+  $("replayMeta").textContent = `seed ${R.seed} · resolver ${R.resolver} · patch ${R.patch} · dieux du lobby : ${R.lobby_gods.join(", ")} · ${seatTxt}`;
+  renderAll();
+}
+$("slider").addEventListener("input", (e) => { S.round = +e.target.value; renderRound(); drawCharts(); });
+$("playBtn").addEventListener("click", () => {
+  if (S.playing) { clearInterval(S.playing); S.playing = null; $("playBtn").textContent = "▶"; return; }
+  $("playBtn").textContent = "⏸";
+  S.playing = setInterval(() => {
+    if (!S.current) return;
+    if (S.round >= S.current.rounds.length - 1) { $("playBtn").click(); return; }
+    S.round++; $("slider").value = S.round; renderRound(); drawCharts();
+  }, 700);
+});
+document.addEventListener("keydown", (e) => {
+  if (!S.current || e.target.tagName === "SELECT") return;
+  if (e.key === "ArrowRight") { S.round = Math.min(S.round + 1, S.current.rounds.length - 1); }
+  else if (e.key === "ArrowLeft") { S.round = Math.max(S.round - 1, 0); }
+  else return;
+  $("slider").value = S.round; renderRound(); drawCharts();
+});
+
+function renderAll() { renderStats(); if (S.current) { renderRound(); drawCharts(); } }
+
+// ---------------------------------------------------------------- statistiques multi-replays
+function renderStats() {
+  const reps = Object.values(S.replays);
+  $("statsCard").classList.toggle("hidden", reps.length === 0);
+  if (!reps.length) return;
+  const by = {};
+  for (const r of reps) for (const [pid, pl] of Object.entries(r.final.placements)) {
+    const seat = (r.seats || {})[pid] || "unknown";
+    (by[seat] = by[seat] || []).push(pl);
+  }
+  $("nGames").textContent = reps.length;
+  const rows = Object.entries(by).sort((a, b) => mean(a[1]) - mean(b[1]));
+  $("statsTable").innerHTML = `<tr><th>좌석 유형</th><th class="num">표본</th><th class="num">평균 순위</th><th class="num">1위율</th><th class="num">Top-4</th></tr>` +
+    rows.map(([seat, arr]) => `<tr><td>${esc(seat)}</td><td class="num">${arr.length}</td><td class="num">${mean(arr).toFixed(2)}</td>` +
+      `<td class="num">${pct(arr.filter((x) => x === 1).length / arr.length)}</td><td class="num">${pct(arr.filter((x) => x <= 4).length / arr.length)}</td></tr>`).join("");
+  // histogramme des placements (barres groupées, une série par type de siège, <= 3 séries recommandées)
+  const seats = rows.map((r) => r[0]);
+  const series = seats.map((s, i) => ({ name: s, color: css(PLAYER_VARS[i % 8]),
+    vals: [1,2,3,4,5,6,7,8].map((k) => by[s].filter((x) => x === k).length / by[s].length) }));
+  barChart($("placeChart"), [1,2,3,4,5,6,7,8].map((k) => k + "위"), series, { yFmt: pct, h: 200 });
+  $("placeLegend").innerHTML = series.map((s) => `<span><i class="swatch" style="background:${s.color}"></i>${esc(s.name)}</span>`).join("");
+}
+const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+const pct = (x) => (100 * x).toFixed(1) + "%";
+
+// ---------------------------------------------------------------- vue round
+function renderRound() {
+  const R = S.current, rd = R.rounds[S.round];
+  $("stageLbl").textContent = rd.stage;
+  $("roundInfo").textContent = `라운드 ${S.round + 1}/${R.rounds.length} · ${rd.pvp ? "PvP" : "PvE / 신의 영역"}`;
+  const pids = R.players;
+  const rows = pids.map((pid) => {
+    const pr = rd.players[pid];
+    const placement = R.final.placements[pid];
+    if (!pr) {
+      return `<tr class="muted"><td><i class="swatch" style="background:${pColor(pid)}"></i>${short(pid)}</td><td>${esc(R.seats[pid])}</td>` +
+        `<td colspan="6">탈락 (${placement}위)</td></tr>`;
+    }
+    const e = pr.end, hp = e.hp_after ?? e.hp;
+    return `<tr class="clickable ${pid === S.player ? "sel" : ""}" data-pid="${pid}">` +
+      `<td><i class="swatch" style="background:${pColor(pid)}"></i>${short(pid)}</td><td>${esc(R.seats[pid])}</td>` +
+      `<td><span class="hpbar"><i style="width:${Math.max(0, hp)}%"></i></span> <span class="small">${hp}</span>` +
+      `${e.damage_taken ? ` <span class="small" style="color:var(--bad)">−${e.damage_taken}</span>` : ""}</td>` +
+      `<td class="num">${e.gold}</td><td class="num">${e.level}</td><td class="num">${e.streak > 0 ? "+" : ""}${e.streak}</td>` +
+      `<td class="num">${e.board.length}</td><td class="num">${placement}위</td></tr>`;
+  });
+  $("lobbyTable").innerHTML = `<tr><th>P</th><th>좌석</th><th>체력</th><th class="num">골드</th><th class="num">Lv</th><th class="num">연승</th><th class="num">보드</th><th class="num">최종</th></tr>` + rows.join("");
+  $("lobbyTable").querySelectorAll("tr[data-pid]").forEach((tr) => tr.addEventListener("click", () => {
+    S.player = tr.dataset.pid; renderRound(); drawCharts();
+  }));
+  $("fightTable").innerHTML = rd.fights.length
+    ? `<tr><th>대결</th><th>승자</th><th class="num">생존 유닛</th></tr>` + rd.fights.map((f) =>
+      `<tr><td>${f.a ? short(f.a) : "?"} vs ${f.b ? short(f.b) : "?"}${f.ghost ? ' <span class="tag">고스트</span>' : ""}</td>` +
+      `<td><i class="swatch" style="background:${f.winner ? pColor(f.winner) : "#999"}"></i>${f.winner ? short(f.winner) : "?"}</td><td class="num">${f.survivors}</td></tr>`).join("")
+    : `<tr><td class="muted">전투 없음 (${rd.pvp ? "-" : "PvE / 신 선택 라운드"})</td></tr>`;
+  $("elimInfo").textContent = rd.eliminated.length ? "탈락 : " + rd.eliminated.map((e) => `${short(e.player)} (${e.placement}위)`).join(", ") : "";
+  renderPlayer(rd);
+}
+
+function unitCard(u) {
+  const c = S.current.champions[u.champion] || { name: u.champion, cost: 1, traits: [] };
+  const items = (u.items || []).filter(Boolean);
+  return `<div class="unit cost${c.cost}" title="${esc(c.name)} · ${c.cost}코스트 · ${esc(c.traits.join(", "))}">` +
+    `<div class="nm">${esc(c.name)}</div><div class="st">${"★".repeat(u.star)}<span class="muted small"> ${c.cost}g</span></div>` +
+    `<div class="it">${items.length ? items.map(esc).join("<br>") : (u.items || []).length ? (u.items.length + " 아이템") : "&nbsp;"}</div></div>`;
+}
+
+function renderPlayer(rd) {
+  const R = S.current, pid = S.player, pr = rd.players[pid];
+  $("playerTitle").innerHTML = `<i class="swatch" style="background:${pColor(pid)}"></i>${short(pid)} · ${esc(R.seats[pid])} · 최종 ${R.final.placements[pid]}위`;
+  if (!pr) {
+    ["boardUnits","benchUnits","traitChips","augChips","shopChips","actionList"].forEach((id) => $(id).innerHTML = "");
+    $("boardUnits").innerHTML = '<span class="muted">이 라운드에는 이미 탈락</span>';
+    return;
+  }
+  const e = pr.end;
+  $("boardUnits").innerHTML = e.board.map(unitCard).join("") || '<span class="muted">비어 있음</span>';
+  $("benchUnits").innerHTML = e.bench.map(unitCard).join("") || '<span class="muted">비어 있음</span>';
+  const traits = Object.entries(e.traits).sort((a, b) => b[1] - a[1]);
+  const counts = {};
+  const seen = new Set();
+  for (const u of e.board) {
+    if (seen.has(u.champion)) continue; seen.add(u.champion);
+    for (const t of (R.champions[u.champion] || {}).traits || []) counts[t] = (counts[t] || 0) + 1;
+  }
+  $("traitChips").innerHTML = traits.length ? traits.map(([t, tier]) => {
+    const bps = R.traits[t] || [];
+    return `<span class="chip"><b>${esc(t)}</b> ${counts[t] ?? "?"} / ${bps.join("·")} <span class="muted">(T${tier})</span></span>`;
+  }).join("") : '<span class="muted small">없음</span>';
+  const augs = e.augments.map((a) => `<span class="chip">${esc(a.name)} <span class="muted">${esc(a.tier || "")}</span></span>`).join("");
+  const god = e.aligned_god ? `<span class="chip">신: <b>${esc(e.aligned_god)}</b></span>` : "";
+  const votes = Object.keys(e.god_votes || {}).length ? `<span class="chip muted">투표 ${esc(JSON.stringify(e.god_votes))}</span>` : "";
+  $("augChips").innerHTML = (augs + god + votes) || '<span class="muted small">없음</span>';
+  $("shopChips").innerHTML = pr.start.shop.map((api) => {
+    if (!api) return '<span class="chip muted">—</span>';
+    const c = R.champions[api] || { name: api, cost: "?" };
+    return `<span class="chip">${esc(c.name)} <span class="muted">${c.cost}g</span></span>`;
+  }).join("") + `<div class="small muted">시작: ${pr.start.gold}g · Lv${pr.start.level} · HP ${pr.start.hp}</div>`;
+  $("actionList").innerHTML = pr.actions.length ? pr.actions.map((a) => {
+    const what = a.name ? esc(a.name) + (a.cost ? ` (${a.cost}g)` : "") + (a.tier ? ` [${esc(a.tier)}]` : "") + (a.god ? ` → ${esc(a.god)}` : "") : "";
+    return `<div><span class="tag">${a.type}</span>${what} <span class="muted">· ${a.gold}g</span></div>`;
+  }).join("") : '<span class="muted small">PASS만 함</span>';
+}
+
+// ---------------------------------------------------------------- graphiques SVG
+const tip = $("tip");
+function showTip(html, ev) { tip.innerHTML = html; tip.style.display = "block";
+  const x = Math.min(ev.clientX + 14, innerWidth - tip.offsetWidth - 8); tip.style.left = x + "px"; tip.style.top = (ev.clientY + 14) + "px"; }
+function hideTip() { tip.style.display = "none"; }
+
+function series(field) {
+  const R = S.current;
+  return R.players.map((pid) => ({
+    name: pid, color: pColor(pid),
+    vals: R.rounds.map((rd) => { const pr = rd.players[pid]; if (!pr) return null; return field === "hp" ? (pr.end.hp_after ?? pr.end.hp) : pr.end[field]; }),
+  }));
+}
+
+function lineChart(el, labels, ser, opt) {
+  const W = el.clientWidth || 520, H = opt.h || 220, m = { l: 36, r: 12, t: 10, b: 24 };
+  const vis = ser.filter((s) => !S.hidden.has(s.name));
+  const all = vis.flatMap((s) => s.vals.filter((v) => v != null));
+  const yMax = Math.max(opt.yMin ?? 0, ...all, 1), yMin = opt.yMin ?? 0;
+  const x = (i) => m.l + (W - m.l - m.r) * (labels.length > 1 ? i / (labels.length - 1) : 0);
+  const y = (v) => H - m.b - (H - m.t - m.b) * ((v - yMin) / (yMax - yMin || 1));
+  let g = "";
+  const ticks = opt.intTicks ? Math.max(1, Math.min(9, yMax - yMin)) : 4;
+  for (let k = 0; k <= ticks; k++) { const v = yMin + (yMax - yMin) * k / ticks, yy = y(v);
+    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${yy}" y2="${yy}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${yy + 4}" text-anchor="end">${Math.round(v)}</text>`; }
+  const step = Math.max(1, Math.ceil(labels.length / 10));
+  labels.forEach((lb, i) => { if (i % step === 0) g += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${lb}</text>`; });
+  g += `<line x1="${x(S.round)}" x2="${x(S.round)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--text-secondary)" stroke-dasharray="3 3"/>`;
+  // l'ordre : les autres d'abord, le joueur sélectionné au-dessus
+  const ordered = [...vis].sort((a, b) => (a.name === S.player) - (b.name === S.player));
+  for (const s of ordered) {
+    let d = "", pen = false;
+    s.vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? "L" : "M") + x(i).toFixed(1) + "," + y(v).toFixed(1); pen = true; });
+    const sel = s.name === S.player;
+    g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${sel ? 3 : 2}" stroke-opacity="${sel ? 1 : 0.45}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const v = s.vals[S.round];
+    if (v != null) g += `<circle cx="${x(S.round)}" cy="${y(v)}" r="${sel ? 5 : 3.5}" fill="${s.color}" stroke="var(--surface-1)" stroke-width="2"/>`;
+  }
+  g += `<rect class="hit" x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent"/>`;
+  el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="${esc(opt.label || "")}">${g}</svg>`;
+  const hit = el.querySelector(".hit");
+  hit.addEventListener("mousemove", (ev) => {
+    const r = el.querySelector("svg").getBoundingClientRect();
+    const i = Math.max(0, Math.min(labels.length - 1, Math.round(((ev.clientX - r.left) - m.l) / ((W - m.l - m.r) / Math.max(1, labels.length - 1)))));
+    const rows = vis.map((s) => [s, s.vals[i]]).filter(([, v]) => v != null).sort((a, b) => b[1] - a[1]);
+    showTip(`<b>${labels[i]}</b><br>` + rows.map(([s, v]) => `<i class="swatch" style="background:${s.color}"></i>${short(s.name)} ${v}`).join("<br>"), ev);
+  });
+  hit.addEventListener("mouseleave", hideTip);
+  hit.addEventListener("click", (ev) => {
+    const r = el.querySelector("svg").getBoundingClientRect();
+    S.round = Math.max(0, Math.min(labels.length - 1, Math.round(((ev.clientX - r.left) - m.l) / ((W - m.l - m.r) / Math.max(1, labels.length - 1)))));
+    $("slider").value = S.round; renderRound(); drawCharts();
+  });
+}
+
+function barChart(el, cats, ser, opt) {
+  const W = el.clientWidth || 520, H = opt.h || 220, m = { l: 44, r: 10, t: 10, b: 24 };
+  const yMax = Math.max(...ser.flatMap((s) => s.vals), 0.0001);
+  const bw = (W - m.l - m.r) / cats.length, inner = Math.max(2, (bw - 8) / ser.length);
+  const y = (v) => H - m.b - (H - m.t - m.b) * (v / yMax);
+  let g = "";
+  for (let k = 0; k <= 4; k++) { const v = yMax * k / 4, yy = y(v);
+    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${yy}" y2="${yy}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${yy + 4}" text-anchor="end">${opt.yFmt ? opt.yFmt(v) : v}</text>`; }
+  cats.forEach((c, i) => {
+    g += `<text x="${m.l + bw * i + bw / 2}" y="${H - 6}" text-anchor="middle">${c}</text>`;
+    ser.forEach((s, j) => {
+      const v = s.vals[i], x0 = m.l + bw * i + 4 + j * inner, h = H - m.b - y(v);
+      if (h <= 0) return;
+      const r = Math.min(4, (inner - 2) / 2, h);
+      const x1 = x0 + 1, w = inner - 2, top = y(v), base = H - m.b;
+      g += `<path d="M${x1},${base}V${top + r}Q${x1},${top} ${x1 + r},${top}H${x1 + w - r}Q${x1 + w},${top} ${x1 + w},${top + r}V${base}Z" fill="${s.color}" data-t="${esc(s.name)} · ${c} : ${opt.yFmt ? opt.yFmt(v) : v}"/>`;
+    });
+  });
+  el.innerHTML = `<svg width="${W}" height="${H}">${g}</svg>`;
+  el.querySelectorAll("path[data-t]").forEach((p) => {
+    p.addEventListener("mousemove", (ev) => showTip(p.dataset.t, ev));
+    p.addEventListener("mouseleave", hideTip);
+  });
+}
+
+// <= 8 groupes (une teinte catégorielle par groupe, ordre fixe — jamais de 9e couleur générée)
+const ACTION_GROUPS = [
+  ["구매", ["BUY"]], ["경험치", ["BUY_XP"]], ["리롤", ["REROLL"]], ["판매", ["SELL"]],
+  ["배치", ["FIELD", "BENCH"]], ["아이템", ["EQUIP"]], ["증강·신 선택", ["PICK_AUGMENT", "PICK_GOD", "REROLL_AUGMENT"]],
+];
+function stackedActions(el) {
+  // barres horizontales empilées : part de chaque groupe d'actions (hors PASS) par joueur
+  const R = S.current;
+  const tColor = (i) => css(PLAYER_VARS[i % 8]);
+  const types = ACTION_GROUPS.map((g) => g[0]);
+  const grp = (c, i) => ACTION_GROUPS[i][1].reduce((a, t) => a + (c[t] || 0), 0);
+  const shown = types.filter((_, i) => R.players.some((p) => grp(R.action_counts[p] || {}, i)));
+  const W = el.clientWidth || 520, rowH = 22, m = { l: 90, r: 10, t: 4 }, H = m.t + R.players.length * (rowH + 6) + 4;
+  let g = "";
+  R.players.forEach((pid, i) => {
+    const c = R.action_counts[pid] || {};
+    const cnt = (t) => grp(c, types.indexOf(t));
+    const tot = shown.reduce((a, t) => a + cnt(t), 0) || 1;
+    const yy = m.t + i * (rowH + 6);
+    g += `<text x="${m.l - 8}" y="${yy + rowH / 2 + 4}" text-anchor="end" ${pid === S.player ? 'style="font-weight:700;fill:var(--text-primary)"' : ""}>${short(pid)} · ${esc(R.seats[pid]).slice(0, 8)}</text>`;
+    let x0 = m.l;
+    shown.forEach((t) => {
+      const v = cnt(t); if (!v) return;
+      const w = (W - m.l - m.r) * v / tot;
+      g += `<rect x="${x0}" y="${yy}" width="${Math.max(0, w - 2)}" height="${rowH}" rx="3" fill="${tColor(types.indexOf(t))}" data-t="${short(pid)} · ${t} : ${v} (${pct(v / tot)})"/>`;
+      x0 += w;
+    });
+  });
+  el.innerHTML = `<svg width="${W}" height="${H}">${g}</svg>`;
+  el.querySelectorAll("rect[data-t]").forEach((p) => {
+    p.addEventListener("mousemove", (ev) => showTip(p.dataset.t, ev));
+    p.addEventListener("mouseleave", hideTip);
+  });
+  $("actLegend").innerHTML = shown.map((t) => `<span><i class="swatch" style="background:${tColor(types.indexOf(t))}"></i>${t}</span>`).join("");
+}
+
+function legend(el) {
+  el.innerHTML = S.current.players.map((pid) =>
+    `<span data-pid="${pid}" class="${S.hidden.has(pid) ? "dim" : ""}"><i class="swatch" style="background:${pColor(pid)}"></i>${short(pid)} ${esc(S.current.seats[pid])}</span>`).join("");
+  el.querySelectorAll("span").forEach((sp) => sp.addEventListener("click", () => {
+    const p = sp.dataset.pid; S.hidden.has(p) ? S.hidden.delete(p) : S.hidden.add(p); drawCharts();
+  }));
+}
+
+function drawCharts() {
+  if (!S.current) return;
+  const labels = S.current.rounds.map((r) => r.stage);
+  lineChart($("goldChart"), labels, series("gold"), { label: "gold" });
+  lineChart($("hpChart"), labels, series("hp"), { label: "hp" });
+  lineChart($("lvlChart"), labels, series("level"), { label: "level", yMin: 1, intTicks: true });
+  ["goldLegend","hpLegend","lvlLegend"].forEach((id) => legend($(id)));
+  stackedActions($("actChart"));
+}
+addEventListener("resize", () => { if (S.current) drawCharts(); renderStats(); });
+loadFromServer();
+</script>
+</body>
+</html>
