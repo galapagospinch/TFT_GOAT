@@ -22,6 +22,7 @@ import numpy as np
 import torch
 import yaml
 
+from ..agent.bc import behavior_clone, collect_scripted_demos
 from ..agent.bot_eval import eval_vs_bots
 from ..agent.bot_rollout import RewardConfig, collect_vs_bots
 from ..agent.config import PPOConfig
@@ -96,6 +97,27 @@ def train(cfg: dict[str, Any]) -> Path:
     best = float("inf")
     episodes = 0
     t0 = time.time()
+
+    bc = cfg.get("bc") or {}
+    if int(bc.get("games", 0)) > 0:
+        demos = collect_scripted_demos(eval_env, int(bc["games"]), float(cfg["ppo"]["gamma"]),
+                                       seed=seed * 1_000_000 + 77_000)
+        print(f"BC : {len(demos[2])} décisions du bot scripté ({bc['games']} parties)")
+        behavior_clone(
+            policy, demos, epochs=int(bc.get("epochs", 4)), lr=float(bc.get("lr", 1e-3)),
+            log=lambda r: (log({"type": "bc", **r}), print(r, flush=True)),
+        )
+        del demos
+        policy.eval()
+        res = eval_vs_bots(policy, eval_env, n_games=int(t_cfg["eval_games"]),
+                           opponent="scripted", greedy=True, seed=500_000)
+        s0 = res.summary()
+        log({"type": "eval", "iter": 0, "episodes": 0, **s0})
+        print(f"     EVAL après BC : place {s0['mean_placement']:.2f} ± "
+              f"{s0['placement_sem']:.2f} top4 {s0['top4_rate']:.2f}", flush=True)
+        best = s0["mean_placement"]
+        save_checkpoint(out / "best.pt", policy, enc_type, cfg["model"],
+                        {"iter": 0, "episodes": 0, "eval": s0})
     for it in range(1, n_iters + 1):
         frac = 1.0 - (it - 1) / n_iters
         lr = base_lr * frac if cfg["ppo"].get("lr_anneal", False) else base_lr

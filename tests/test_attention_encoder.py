@@ -245,3 +245,14 @@ def test_eval_vs_bots_rotates_seats(env, policy):
     res = eval_vs_bots(policy, env, n_games=3, opponent="scripted")
     assert len(res.placements) == 3 and all(1 <= p <= 8 for p in res.placements)
     assert res.decisions  # trace des décisions journalisée
+
+
+def test_behavior_clone_warm_start(env, policy):
+    """Le BC sur des démos du bot scripté fait baisser la cross-entropy (fwd/bwd sur vraies obs)."""
+    from tft_goat.agent.bc import behavior_clone, collect_scripted_demos
+
+    demos = collect_scripted_demos(env, n_games=1, gamma=0.997)
+    assert len(demos[2]) > 0 and all(m[a] for m, a in zip(demos[1], demos[2]))
+    hist = []
+    behavior_clone(policy, demos, epochs=3, lr=3e-3, batch_size=256, log=hist.append)
+    assert hist[-1]["bc_ce"] < hist[0]["bc_ce"]

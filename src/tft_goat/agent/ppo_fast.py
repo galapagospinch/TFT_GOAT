@@ -52,8 +52,8 @@ def ppo_update_fast(policy, optimizer, batch: Batch, cfg: PPOConfig) -> dict[str
             with torch.no_grad():
                 sums["approx_kl"] += float(((ratio - 1) - log_ratio).mean())
                 sums["clipfrac"] += float(((ratio - 1).abs() > cfg.clip_coef).float().mean())
-            sums["policy_loss"] += float(pl)
-            sums["value_loss"] += float(vl)
-            sums["entropy"] += float(ent)
+            sums["policy_loss"] += float(pl.detach())
+            sums["value_loss"] += float(vl.detach())
+            sums["entropy"] += float(ent.detach())
             n_updates += 1
     return {k: v / max(n_updates, 1) for k, v in sums.items()}

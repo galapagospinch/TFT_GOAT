@@ -17,13 +17,13 @@ model:
   hidden_dim: 256
 
 ppo:
-  lr: 3.0e-4
+  lr: 3.0e-4          # R8 (après BC) ; R6/R7 = 1e-4 apprenaient plus lentement
   lr_anneal: true
   gamma: 0.997
   gae_lambda: 0.95
   clip_coef: 0.2
   value_coef: 0.5
-  entropy_coef: 0.01
+  entropy_coef: 0.03   # R7/R8 : 0.01 laisse la policy BC trop déterministe (H≈0.2)
   max_grad_norm: 0.5
   update_epochs: 4
   minibatch_size: 512
@@ -39,11 +39,17 @@ opponents:            # mélange (par siège) des bots adverses à l'entraîneme
   random: 0.0
 
 train:
-  total_episodes: 1000    # trajectoires de l'agent (1 par siège contrôlé et par partie)
+  total_episodes: 3072    # trajectoires de l'agent (1 par siège contrôlé et par partie)
   episodes_per_iter: 32
   agent_seats: 1
   n_envs: 16
-  eval_every: 5           # itérations
-  eval_games: 24          # éval greedy vs 7 bots scriptés (rotation de siège)
+  eval_every: 8           # itérations
+  eval_games: 32          # éval greedy vs 7 bots scriptés (rotation de siège)
   seed: 0
+  torch_threads: 1
   out: runs/attention_ppo
+
+bc:                     # warm-start par clonage du bot scripté (0 = désactivé)
+  games: 100            # ~110k décisions ; sans BC (R1–R5) le PPO est instable entre seeds
+  epochs: 6
+  lr: 1.0e-3
