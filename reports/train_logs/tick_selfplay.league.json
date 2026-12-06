@@ -1,0 +1,108 @@
+{
+  "sampling": "pfsp",
+  "pfsp_power": 2.0,
+  "recent_prob": 0.25,
+  "max_size": 10,
+  "members": [
+    {
+      "name": "tick_long_4.03",
+      "anchor": true,
+      "added_at": 0,
+      "wins": 3195.0,
+      "games": 5768.0,
+      "path": null,
+      "win_rate": 0.5538994800693241,
+      "sample_weight": 0.09784758502054516
+    },
+    {
+      "name": "mlp_ft_heur",
+      "anchor": true,
+      "added_at": 0,
+      "wins": 2571.0,
+      "games": 4016.0,
+      "path": null,
+      "win_rate": 0.640119462419114,
+      "sample_weight": 0.06367975349249333
+    },
+    {
+      "name": "selfplay_heur",
+      "anchor": true,
+      "added_at": 0,
+      "wins": 2590.0,
+      "games": 3950.0,
+      "path": null,
+      "win_rate": 0.6556174089068826,
+      "sample_weight": 0.058313221024866906
+    },
+    {
+      "name": "attention_bc",
+      "anchor": true,
+      "added_at": 0,
+      "wins": 2741.0,
+      "games": 4400.0,
+      "path": null,
+      "win_rate": 0.6228986824170831,
+      "sample_weight": 0.06991989253214008
+    },
+    {
+      "name": "snap_it24",
+      "anchor": false,
+      "added_at": 24,
+      "wins": 2514.0,
+      "games": 4762.0,
+      "path": "runs/tick_selfplay/league/snap_it24.pt",
+      "win_rate": 0.5279177162048698,
+      "sample_weight": 0.10957716439820893
+    },
+    {
+      "name": "snap_it32",
+      "anchor": false,
+      "added_at": 32,
+      "wins": 2008.0,
+      "games": 3888.0,
+      "path": "runs/tick_selfplay/league/snap_it32.pt",
+      "win_rate": 0.516452442159383,
+      "sample_weight": 0.11496431101326954
+    },
+    {
+      "name": "snap_it40",
+      "anchor": false,
+      "added_at": 40,
+      "wins": 1687.0,
+      "games": 3204.0,
+      "path": "runs/tick_selfplay/league/snap_it40.pt",
+      "win_rate": 0.5265127885215222,
+      "sample_weight": 0.11023034319094009
+    },
+    {
+      "name": "snap_it48",
+      "anchor": false,
+      "added_at": 48,
+      "wins": 1397.0,
+      "games": 2752.0,
+      "path": "runs/tick_selfplay/league/snap_it48.pt",
+      "win_rate": 0.5076252723311547,
+      "sample_weight": 0.11919997372811311
+    },
+    {
+      "name": "snap_it56",
+      "anchor": false,
+      "added_at": 56,
+      "wins": 1014.0,
+      "games": 2116.0,
+      "path": "runs/tick_selfplay/league/snap_it56.pt",
+      "win_rate": 0.47922568460812087,
+      "sample_weight": 0.13334715852343498
+    },
+    {
+      "name": "snap_it64",
+      "anchor": false,
+      "added_at": 64,
+      "wins": 0.0,
+      "games": 0.0,
+      "path": "runs/tick_selfplay/league/snap_it64.pt",
+      "win_rate": 0.5,
+      "sample_weight": 0.12292059707598776
+    }
+  ]
+}

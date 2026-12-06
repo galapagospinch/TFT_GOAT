@@ -26,6 +26,7 @@ from tft_goat.agent.league_eval import (
     expected_score,
     lobby_for,
     mixed_counts,
+    mixed_rotations,
     pairwise_wins,
     placement_stats,
     round_robin_pairs,
@@ -254,3 +255,14 @@ def test_eval_league_script_end_to_end(tmp_path, synth_ckpts, monkeypatch):
     assert res["total_league_games"] == 2 + 6
     assert res["elo"][SCRIPTED]["elo"] == pytest.approx(1000)
     assert "Elo" in (out / "eval_league.md").read_text()
+
+
+def test_mixed_rotations_equal_seats_when_8_not_divisible():
+    """6 modèles (5 policies + scripté) : 8 % 6 = 2 sièges tournent, total de sièges identique."""
+    labels = ["a", "b", "c", "d", "e", "scripted"]
+    rots = mixed_rotations(labels)
+    assert len(rots) == 6
+    assert all(sum(c.values()) == 8 for c in rots)
+    totals = {lb: sum(c[lb] for c in rots) for lb in labels}
+    assert set(totals.values()) == {8}
+    assert mixed_rotations(["p", "q", "r", "scripted"]) == [mixed_counts(["p", "q", "r", "scripted"])]

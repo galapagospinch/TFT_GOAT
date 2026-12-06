@@ -28,6 +28,8 @@ def main() -> None:
     ap.add_argument("--games", type=int, default=3)
     ap.add_argument("--seed0", type=int, default=7_000_000)
     ap.add_argument("--workers", type=int, default=3)
+    ap.add_argument("--resolver", default="heuristic", help="heuristic | engine (alias tick)")
+    ap.add_argument("--prefix", default="league_mixed")
     ap.add_argument("--out", default="replays/selfplay")
     args = ap.parse_args()
 
@@ -42,14 +44,14 @@ def main() -> None:
             k += 1
     for i in range(k, 8):
         names[f"player_{i}"] = "scripted"
-    meta = {"source": "scripts/make_selfplay_replays.py", "mode": "sample",
+    meta = {"source": "scripts/make_selfplay_replays.py", "mode": "sample", "resolver": args.resolver,
             "models": dict(s.split("=", 1) for s in args.model)}
     out = Path(args.out)
     seeds = list(range(args.seed0, args.seed0 + args.games))
-    for r in run_episodes_parallel(seeds, SeatPolicies(seats), n_workers=args.workers,
+    for r in run_episodes_parallel(seeds, SeatPolicies(seats), n_workers=args.workers, resolver=args.resolver,
                                    compute_obs_for=frozenset(seats),
                                    recorder_factory=EpisodeRecorderFactory(names, meta)):
-        p = save_replay(r["replay"], out / f"league_mixed_seed{r['seed']}.json")
+        p = save_replay(r["replay"], out / f"{args.prefix}_seed{r['seed']}.json")
         ranking = sorted(r["placements"].items(), key=lambda kv: kv[1])
         print(p, " > ".join(f"{pl}:{names[s]}" for s, pl in ranking), flush=True)
 

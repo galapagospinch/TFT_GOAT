@@ -8,7 +8,8 @@
 
 Le bot scripté est toujours inclus (label `scripted`, ancre Elo = 1000). Politiques échantillonnées
 (comme l'éval principale). Formats :
-- **mixed** : lobby de 8 = 2 sièges par modèle (4 modèles), sièges tirés au hasard à chaque partie ;
+- **mixed** : lobby de 8 = 8/n sièges par modèle (n modèles) ; si n ne divise pas 8, les sièges
+  restants tournent entre modèles (`mixed_rotations`, même nombre total de sièges par modèle) ;
 - **round robin** : chaque paire de modèles en 4v4, `--rr-games` parties par paire ;
 - **vs scripted** (optionnel) : 1 siège du modèle contre 7 bots, mêmes seeds que les rapports
   précédents (100000…) pour comparer au 3.09.
@@ -32,7 +33,7 @@ from tft_goat.agent.league_eval import (
     SCRIPTED,
     elo_with_ci,
     lobby_for,
-    mixed_counts,
+    mixed_rotations,
     pairwise_wins,
     placement_stats,
     round_robin_pairs,
@@ -151,10 +152,16 @@ def main() -> None:
     all_games: list = []
     res: dict = {"labels": labels}
     try:
-        counts = mixed_counts(labels)
-        games, _ = play_format(vec, pool, policy_labels, counts, args.mixed_games, args.seed, "cpu")
+        # n modèles ne divisant pas 8 (ex. 5 policies + scripted) : rotation équitable des sièges
+        rots = mixed_rotations(labels)
+        games = []
+        for k, counts in enumerate(rots):
+            n_k = args.mixed_games // len(rots) + (k < args.mixed_games % len(rots))
+            g, _ = play_format(vec, pool, policy_labels, counts, n_k, args.seed + k * 100_000, "cpu")
+            games += g
         all_games += games
-        res["mixed"] = {"n_games": len(games), "seats_per_model": counts[labels[0]],
+        res["mixed"] = {"n_games": len(games), "rotations": rots,
+                        "seats_per_model": round(8 / len(labels), 2),
                         "stats": placement_stats(games, labels)}
         print(f"mixed : {len(games)} parties ({time.time() - t0:.0f}s)", flush=True)
         if args.rr_games:

@@ -49,7 +49,7 @@ class _EnvSpec:
 
     def __init__(self, resolver: str = "heuristic", content: str = "real", compute_obs_for=None,
                  learners=None, bot: str = "scripted", early_stop: bool = True):
-        self.resolver = resolver
+        self.resolver = "engine" if resolver == "tick" else resolver  # alias CLI
         self.content = content
         self.compute_obs_for = compute_obs_for
         self.learners = tuple(learners) if learners else None
