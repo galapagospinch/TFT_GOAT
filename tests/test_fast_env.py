@@ -341,6 +341,44 @@ def test_fast_env_is_faster(real_content):
     fast = FastTftEnv(set_content=real_content, resolver=HeuristicResolver())
     seeds = [0, 1]
     _sps(fast, [9])  # chauffe
-    ref_sps = _sps(ref, seeds)
-    fast_sps = _sps(fast, seeds)
+    # meilleur de 3, mesures entrelacées : robuste au bruit d'une machine chargée (suite complète)
+    ref_sps = fast_sps = 0.0
+    for _ in range(3):
+        ref_sps = max(ref_sps, _sps(ref, seeds))
+        fast_sps = max(fast_sps, _sps(fast, seeds))
     assert fast_sps > 1.25 * ref_sps, (ref_sps, fast_sps)
+
+
+# --------------------------------------------------------------------- sièges de bots
+def test_bot_seats_env_matches_full_game(sample_content):
+    """Agent au siège 0 jouant l'action scriptée == partie 8 bots scriptés (même seed)."""
+    from fast_env.bot_seats import BotSeatsEnv
+
+    for seed in range(3):
+        full = FastTftEnv(set_content=sample_content)
+        full.reset(seed=seed)
+        while full.agents:
+            full.step({a: scripted_action(full._state, full._state.players[a]) for a in full.agents})
+        ref = {a: p.placement for a, p in full._state.players.items()}
+
+        for early in (True, False):
+            env = BotSeatsEnv(FastTftEnv(set_content=sample_content), ("player_0",), early_stop=early)
+            obs, infos = env.reset(seed=seed)
+            assert set(obs) == {"player_0"} and "action_mask" in infos["player_0"]
+            while env.agents:
+                act = scripted_action(env._state, env._state.players["player_0"])
+                obs, rew, term, trunc, infos = env.step({"player_0": act})
+            assert env.placement("player_0") == ref["player_0"]
+            if not early:
+                assert {a: p.placement for a, p in env._state.players.items()} == ref
+
+
+def test_vec_env_with_learner_seats(sample_content):
+    from fast_env import make_vec_env
+    from tft_goat.agent.network import ActorCritic
+
+    venv = make_vec_env(2, content="synthetic", learners=("player_0",), use_subprocess=False)
+    assert venv.possible_agents == ["player_0"]
+    enc = venv.envs[0].encoder
+    batch = collect_games_vec(venv, ActorCritic(enc.n_champ, enc.n_trait), 1, 0.997, 0.95)
+    assert batch.n_games == 2 and len(batch) > 0

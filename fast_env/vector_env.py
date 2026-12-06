@@ -41,12 +41,24 @@ def default_env_factory(resolver: str = "heuristic", content: str = "real", comp
 
 
 class _EnvSpec:
-    """Factory picklable (une lambda ne passe pas en `spawn`)."""
+    """Factory picklable (une lambda ne passe pas en `spawn`).
 
-    def __init__(self, resolver: str = "heuristic", content: str = "real", compute_obs_for=None):
+    `learners` (optionnel) : enveloppe l'env dans un `BotSeatsEnv` — seuls ces sièges sont
+    exposés, les autres sont joués par `bot` dans le même processus.
+    """
+
+    def __init__(self, resolver: str = "heuristic", content: str = "real", compute_obs_for=None,
+                 learners=None, bot: str = "scripted", early_stop: bool = True):
         self.resolver = resolver
         self.content = content
         self.compute_obs_for = compute_obs_for
+        self.learners = tuple(learners) if learners else None
+        self.bot = bot
+        self.early_stop = early_stop
+
+    @property
+    def possible_agents(self) -> list[str]:
+        return list(self.learners) if self.learners else [f"player_{i}" for i in range(8)]
 
     def __call__(self):
         from tft_goat.data.content import load_set
@@ -66,13 +78,18 @@ class _EnvSpec:
             resolver = HeuristicResolver(load_meta_stats())
         else:
             resolver = HeuristicResolver()
-        return FastTftEnv(set_content=content, resolver=resolver, compute_obs_for=self.compute_obs_for)
+        env = FastTftEnv(set_content=content, resolver=resolver, compute_obs_for=self.compute_obs_for)
+        if self.learners:
+            from .bot_seats import BotSeatsEnv
+
+            return BotSeatsEnv(env, self.learners, bot=self.bot, early_stop=self.early_stop)
+        return env
 
 
 def _episode_summary(env) -> dict:
     st = env._state
     return {
-        "placements": {a: st.players[a].placement for a in env.possible_agents},
+        "placements": {a: st.players[a].placement for a in st.players},
         "rounds": st.round_index,
     }
 
@@ -146,7 +163,8 @@ class SubprocVecTftEnv:
         for r in self.remotes:
             self._recv(r)  # "ready"
         self.closed = False
-        self.possible_agents = [f"player_{i}" for i in range(8)]
+        pa = getattr(env_fns[0], "possible_agents", None)
+        self.possible_agents = list(pa) if pa else [f"player_{i}" for i in range(8)]
 
     @staticmethod
     def _recv(remote):
@@ -268,9 +286,14 @@ def make_vec_env(
     use_subprocess: bool = True,
     compute_obs_for=None,
     start_method: str | None = None,
+    learners=None,
+    bot: str = "scripted",
 ):
-    """Raccourci : N FastTftEnv (contenu/resolver par nom) en sous-processus ou en séquentiel."""
-    fns = [_EnvSpec(resolver, content, compute_obs_for) for _ in range(n_envs)]
+    """Raccourci : N FastTftEnv (contenu/resolver par nom) en sous-processus ou en séquentiel.
+
+    `learners=("player_0",)` : seuls ces sièges sont exposés, les 7 autres sont des `bot`.
+    """
+    fns = [_EnvSpec(resolver, content, compute_obs_for, learners, bot) for _ in range(n_envs)]
     if use_subprocess and n_envs > 1:
         return SubprocVecTftEnv(fns, start_method=start_method)
     return SyncVecTftEnv(fns)

@@ -5,7 +5,11 @@
 > Reproduire : `scripts/profile_sim.py` (cProfile), `scripts/bench_fast_env.py` (débit),
 > `scripts/fast_ppo_and_replays.py` (PPO + tournoi + replays).
 
-**Caveat data.** Le snapshot CDragon n'était pas téléchargeable depuis le conteneur de mesure
+**Mise à jour 2026-12-06 — données réelles.** Le snapshot CDragon est désormais commité sur `main` ;
+les mesures ont été refaites dessus (§3.5). Les tableaux §1–§3.4 restent ceux du 2026-12-05,
+mesurés sur le contenu reconstruit décrit ci-dessous.
+
+**Caveat data (mesures du 2026-12-05).** Le snapshot CDragon n'était pas téléchargeable depuis le conteneur de mesure
 (hôte bloqué par le proxy réseau). Le contenu a été reconstruit localement à partir des fiches
 générées `docs/fiches/` (83 champions, 44 traits, 687 items, 276 augments — mêmes effectifs que
 le snapshot ; la suite pytest complète passe dessus). Les **ratios** avant/après sont valables ;
@@ -112,6 +116,20 @@ Lecture honnête : le PPO s'améliore (non entraîné : ~7,8 de placement moyen 
 contrôle) mais reste **nettement plus faible** que le bot scripté après 4,6 min d'entraînement.
 Les replays montrent pourquoi : il thésaurise l'or (> 200 g) et monte peu de niveau. Ce run
 valide le pipeline et le débit, pas la force de l'agent.
+
+### 3.5 Données réelles (snapshot `main`, 88 champions) — 2026-12-06
+
+Brut : `docs/perf/bench_real_2026-12-06.jsonl`. Mêmes nombres de steps côté référence et fast ⇒ mêmes parties.
+
+| Config (320 parties, bots scriptés ×8) | Référence `main` | fast | Gain |
+|---|---:|---:|---:|
+| heuristique, 1 processus | 1 917 SPS | 3 944 SPS | ×2,06 |
+| heuristique, 4 workers | — | 14 426 SPS | ×7,5 |
+| heuristique, 4 workers, `compute_obs_for=∅` | — | 23 954 SPS | ×12,5 |
+| moteur, 4 workers | 621 SPS | 3 009 SPS | ×4,8 |
+| collecte PPO self-play (transitions/s, ×8 envs) | 8 514 | 18 810 | ×2,2 |
+
+Entraînement / évaluation sur données réelles : `reports/real_data_training_report.md`.
 
 ## 4. Remarques de fidélité relevées en passant (non corrigées ici)
 
