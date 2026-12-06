@@ -27,12 +27,13 @@ Status legend: ✅ done · 🔧 in progress · ⏳ planned · ⏸️ optional/ou
 ### 1. Train the agent to actually be good 🙋 help wanted · `RL`
 **This is the headline problem.** Progress (branch `feat/ppo-training-benchmark`, see
 [`docs/DIAGNOSIS.md`](docs/DIAGNOSIS.md) and [`reports/benchmark_report.md`](reports/benchmark_report.md)):
-on **synthetic content** the agent now beats 7 scripted bots (avg place ~3.7, top-4 ~65%, win ~21%)
-after 6k games with mixed lobbies + curriculum + configurable reward shaping.
+after 6k games with mixed lobbies + curriculum + configurable reward shaping, the agent beats 7 scripted
+bots on **real Set 17 data** with the datatft-anchored heuristic resolver (avg place 3.01, top-4 75%,
+win 34% over 1000 games) and on synthetic content (avg place ~3.7, top-4 ~65%).
 - ✅ Profile and scale the loop: decision-only transitions, `step_core`, multiprocess runners (~10–20× games/s).
 - ✅ Reward shaping experiments (`configs/ppo_train.yaml`, sparse vs shaped ablation).
 - ✅ Evaluation harness (`tft_goat.scripts.evaluate`: placement, top-4, win, survival, per-stage eco).
-- ⏳ Repeat on **real Set 17 content** (`--set env.content=real`) with the heuristic / neural resolver.
+- ✅ Real Set 17 content + heuristic resolver. ⏳ Repeat with the neural / tick-by-tick engine resolver.
 
 ### 2. Fill in the combat long-tail 🙋 help wanted · `game-knowledge` · `good first issue`
 The engine uses real data for stats + abilities, but a long tail of effects still falls back to a

@@ -125,7 +125,7 @@ python -m tft_goat.scripts.train_surrogate --source riot --matches data/matches/
 |---|---|---|
 | 1. Data & Knowledge Layer | ✅ | CommunityDragon Set 17 content, shop odds, Riot match-v1 collector |
 | 2. Macro Environment + placeholder combat | ✅ | Playable end-to-end PettingZoo 8-player env |
-| 3. RL Agent (PPO self-play) | ✅ pipeline / 🔧 strength | Mixed-lobby PPO + reward shaping **beats the scripted bot on synthetic content** (avg place 3.65–3.73, top-4 ~65% vs 7 scripted, [report](reports/benchmark_report.md)); real Set 17 content run pending |
+| 3. RL Agent (PPO self-play) | ✅ pipeline / 🔧 strength | Mixed-lobby PPO + reward shaping **beats the scripted bot on real Set 17 data** (heuristic resolver: avg place 3.01, top-4 75%, win 34% vs 7 scripted, [report](reports/benchmark_report_set17.md)) |
 | 4. Combat surrogate | ✅ | `CombatNet` on real games (val ~0.85) via `NeuralResolver` |
 | 5. Items & augments in env + hybrid surrogate | ✅ | Robust hybrid surrogate (real val ~0.88), agent ~1.5–2 placement vs 4.5 random |
 | 6. Real tick-by-tick engine | 🔧 | Core shipped; ability/item/augment long-tail being filled in |

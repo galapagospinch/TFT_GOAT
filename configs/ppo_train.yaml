@@ -63,6 +63,9 @@ reward:
   #      diagnostic : la policy thésaurise 110–170 or et sous-level (6.6 vs 8.5 au stage 5)
   #   v2 interest=0.03, excess_gold=0.05   (RETENU)      -> 3.73 (seed 1 : 3.65), Top-4 ~65 %
   #   v3 = v2 + placement=2.0, excess_gold=0.1           -> 3.76, Top-4 63.2 % (≈ v2, pas mieux)
+  # Contenu RÉEL Set 17 (resolver heuristic, reports/benchmark_report_set17.md) :
+  #   real_v2 = ces poids                                -> 3.01, Top-4 75.4 %, 1er 33.7 %
+  #   real_v3 = excess_gold=0.1, star_up=0.3             -> 3.72, Top-4 63.7 % (pire)
   placement: 1.0          # reward terminal de l'env : 1er +1 … 8e -1
   round_survival: 0.02    # par round traversé vivant
   hp_loss: 0.5            # × PV perdus / 100
