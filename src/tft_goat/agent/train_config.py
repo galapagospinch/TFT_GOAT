@@ -27,6 +27,9 @@ DEFAULTS: dict = {
         "eval_every": 10,  # en itérations (0 = jamais en cours de run)
         "eval_games": 40,
         "resume": None,
+        # poids de départ SANS reprendre compteurs/optimiseur (fine-tuning self-play depuis un
+        # checkpoint existant ; le budget total_games repart de 0)
+        "init_from": None,
     },
     "env": {"content": "synthetic", "resolver": "default",
             "surrogate": "runs/surrogate/combatnet.pt",
@@ -48,6 +51,11 @@ DEFAULTS: dict = {
         "curriculum": [{"until": 1.0, "learner": 2, "scripted": 6}],
     },
     "reward": {"placement": 1.0},
+    # Ligue self-play (agent/league.py) : remplace le FrozenPool par un pool historique persistant
+    # (ancres = checkpoints `init_pool` jamais évincés + snapshots tous les
+    # lobby.frozen_snapshot_every itérations), échantillonnage uniform (FSP) | pfsp | recent.
+    "league": {"enabled": False, "max_size": 8, "sampling": "pfsp", "pfsp_power": 2.0,
+               "recent_prob": 0.25, "init_pool": [], "save_snapshots": True},
     # warm-start par clonage du bot scripté avant PPO (0 partie = désactivé ; ignoré en reprise)
     "bc": {"games": 0, "epochs": 4, "lr": 1.0e-3},
 }
@@ -102,6 +110,17 @@ def validate(cfg: dict) -> None:
             raise ValueError("lobby.curriculum : `until` doit être croissant")
         last = phase["until"]
     from .factory import ENCODER_TYPES
+    from .league import SAMPLING
+
+    lg = cfg.get("league") or {}
+    if lg.get("enabled"):
+        if lg.get("sampling", "pfsp") not in SAMPLING:
+            raise ValueError(f"league.sampling doit être dans {SAMPLING}")
+        for m in lg.get("init_pool") or []:
+            if not isinstance(m, dict) or "path" not in m or "name" not in m:
+                raise ValueError("league.init_pool : liste de {name, path}")
+    if cfg["run"].get("resume") and cfg["run"].get("init_from"):
+        raise ValueError("run.resume et run.init_from sont exclusifs")
 
     if cfg["model"]["encoder_type"] not in ENCODER_TYPES:
         raise ValueError(f"model.encoder_type doit être dans {ENCODER_TYPES}")
