@@ -54,6 +54,29 @@ def mixed_counts(labels: list[str]) -> dict[str, int]:
     return {lb: N_PLAYERS // len(labels) for lb in labels}
 
 
+def mixed_rotations(labels: list[str]) -> list[dict[str, int]]:
+    """Lobbies mixtes de 8 quand le nombre de modèles ne divise pas 8.
+
+    Chaque modèle reçoit `8 // n` sièges, et les `8 % n` sièges restants tournent : la rotation k
+    donne un siège de plus aux modèles k, k+1, … (cyclique). Sur les n rotations, chaque modèle
+    occupe exactement le même nombre de sièges (équité). Si n divise 8 : une seule rotation
+    (= `mixed_counts`).
+    """
+    n = len(labels)
+    if not 1 <= n <= N_PLAYERS:
+        raise ValueError(f"{n} modèles pour un lobby de {N_PLAYERS}")
+    base, rem = divmod(N_PLAYERS, n)
+    if rem == 0:
+        return [mixed_counts(labels)]
+    rots = []
+    for k in range(n):
+        c = {lb: base for lb in labels}
+        for j in range(rem):
+            c[labels[(k + j) % n]] += 1
+        rots.append(c)
+    return rots
+
+
 def round_robin_pairs(labels: list[str]) -> list[tuple[str, str]]:
     return list(combinations(labels, 2))
 

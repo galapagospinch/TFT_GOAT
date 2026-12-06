@@ -1,0 +1,89 @@
+# Ligue self-play sur le MOTEUR TICK (vérité terrain combat) — combine PR #5 (ligue PFSP) et PR #6
+# (fine-tune moteur, 4.03 vs 7 scriptés en tick).
+# Départ : integrated_mlp_ft_engine_long_set17.pt (meilleur checkpoint tick de PR #6).
+# Pool d'ancres HÉTÉROGÈNE (correctif du manque de diversité de PR #5, où le pool était d'une seule
+# lignée et PFSP restait ~uniforme) : MLP heuristique, self-play heuristique (PR #5), Attention BC+PPO,
+# + le checkpoint de départ tick. Les ancres ne sont jamais évincées ; snapshots périodiques en plus.
+#   .venv/bin/python -m tft_goat.scripts.train --config configs/tick_selfplay.yaml --torch-threads 4
+# Éval : .venv/bin/python -m scripts.eval_league --resolver tick ...  · rapport : reports/tick_selfplay_report.md
+run:
+  out: runs/tick_selfplay
+  seed: 31
+  device: auto
+  torch_threads: 4
+  total_games: 6144          # >= 6000 parties de self-play tick (64 it x 96)
+  games_per_iter: 96
+  checkpoint_every: 8
+  eval_every: 16
+  eval_games: 128            # éval en cours de run vs 7 scriptés (indicative ; l'éval finale = 1000 parties)
+  resume: null
+  init_from: reports/checkpoints/integrated_mlp_ft_engine_long_set17.pt
+env:
+  content: real
+  resolver: engine             # moteur tick-by-tick (alias tick)
+  surrogate: runs/surrogate/combatnet.pt
+  fast: true
+collect:
+  num_workers: 3
+  num_envs: 48
+ppo:
+  lr: 0.0002                 # fine-tuning (PR #6 long : 3e-4 fixe, non convergé) ; recuit -> 5 %
+  anneal_lr: true
+  gamma: 0.995
+  gae_lambda: 0.95
+  clip_coef: 0.2
+  value_coef: 0.5
+  entropy_coef: 0.01
+  max_grad_norm: 0.5
+  update_epochs: 4
+  minibatch_size: 1024
+  target_kl: 0.03
+  embed_dim: 16
+  hidden_dim: 256
+lobby:
+  frozen_pool_size: 8        # (ignoré avec league.enabled : voir league.max_size)
+  frozen_snapshot_every: 8   # un snapshot dans la ligue toutes les 8 it (= 768 parties)
+  curriculum:
+  - until: 0.25              # transition douce : encore 3 scriptés
+    learner: 2
+    frozen: 3
+    scripted: 3
+  - until: 1.0               # ligue : majorité de versions passées, 2 scriptés pour l'ancrage
+    learner: 2
+    frozen: 4
+    scripted: 2
+league:
+  enabled: true
+  max_size: 10               # 4 ancres + jusqu'à 6 snapshots
+  sampling: pfsp             # uniform (FSP) | pfsp | recent
+  pfsp_power: 2.0
+  recent_prob: 0.25
+  save_snapshots: true
+  init_pool:
+  - name: tick_long_4.03       # départ (PR #6) : ancre contre l'oubli
+    path: reports/checkpoints/integrated_mlp_ft_engine_long_set17.pt
+  - name: mlp_ft_heur          # MLP fine-tunée sur résolveur heuristique (PR #4)
+    path: reports/checkpoints/integrated_mlp_ft_set17.pt
+  - name: selfplay_heur        # ligue self-play heuristique (PR #5)
+    path: reports/checkpoints/selfplay_league_set17.pt
+  - name: attention_bc         # encodeur attention BC+PPO (PR #4) — autre architecture
+    path: reports/checkpoints/integrated_attention_bc_set17.pt
+model:
+  encoder_type: mlp
+  d_model: 64
+  n_heads: 4
+  n_layers: 2
+  ff_mult: 2
+  dropout: 0.0
+  use_champion_tables: true
+bc:
+  games: 0
+reward:
+  placement: 1.0
+  round_survival: 0.02
+  hp_loss: 0.5
+  interest: 0.03
+  synergy: 0.05
+  star_up: 0.1
+  board_fill: 0.1
+  excess_gold: 0.05
