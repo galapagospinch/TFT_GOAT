@@ -375,3 +375,11 @@ Validation que l'**EngineResolver** est directionnellement réaliste, mesurée c
 ## Conséquence
 Stats + sorts = désormais **réels** (avec approximations documentées). Restent à remplir :
 **procs d'items** et **logique des 276 augments**. Le contenu **doit être revérifié à chaque patch**.
+
+### Surrogate CombatNetV2 — approximation du MOTEUR (2026-12-06)
+`reports/checkpoints/combatnet_v2_set17.pt` (défaut de `--combat-resolver combatnet`) approxime le moteur
+tick-by-tick, pas le vrai TFT : entraîné sur 278k combats moteur joués en partie réelle. Val (par partie) :
+87.5 % d'accord avec l'issue moteur, Brier 0.088 ; plafond moteur (majorité de 4 rejeux) 91.1 %.
+Écarts assumés : survivants = tête auxiliaire (MAE ≈ 1.07 unité), pas de positions (le moteur place
+automatiquement), précision plus faible en stage 6-7 (82 % / 65 %). Toute évaluation finale d'agent
+se fait sur le moteur (`--combat-resolver tick`). Détails : `reports/combatnet_v2_report.md`.

@@ -58,14 +58,11 @@ class EnvSpec:
                 raise ValueError("le surrogate neural exige content=real")
             import torch
 
-            from ..surrogate.net import CombatNet
-            from ..surrogate.resolver import NeuralResolver
+            from ..surrogate.resolver import load_resolver
 
             torch.set_num_threads(1)
-            ck = torch.load(self.surrogate, weights_only=False)
-            net = CombatNet(ck["n_champ"], ck["n_trait"])
-            net.load_state_dict(ck["state_dict"])
-            env.resolver = NeuralResolver(net, env.encoder, "cpu")
+            # CombatNet v1 ou CombatNetV2 (détecté via la clé `version` du checkpoint)
+            env.resolver = load_resolver(self.surrogate, content, env.encoder, "cpu")
         elif self.resolver in ("engine", "tick"):
             # vrai moteur tick-by-tick (vérité terrain combat) — ~1-2 ordres de grandeur plus lent
             from ..engine.resolver import EngineResolver
