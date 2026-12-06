@@ -27,6 +27,7 @@ import torch
 from ..agent.benchmark import run_benchmark
 from ..agent.checkpoint import load_checkpoint, save_checkpoint
 from ..agent.collect import FrozenPool, play_games
+from ..agent.league import LeaguePool
 from ..agent.factory import ENCODER_TYPES, build_policy
 from ..agent.kl_ppo import KLSchedule, PolicyFreeze, critic_parameters, frozen_reference, reference_logprobs
 from ..agent.ppo import ppo_update
@@ -58,6 +59,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", default=None)
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--resume", default=None, help="checkpoint à reprendre")
+    p.add_argument("--init-from", default=None,
+                   help="poids de départ sans reprendre les compteurs (= run.init_from)")
     p.add_argument("--torch-threads", type=int, default=None)
     p.add_argument("--encoder-type", choices=ENCODER_TYPES, default=None,
                    help="encodeur de la policy : mlp (défaut) | attention (= model.encoder_type)")
@@ -65,7 +68,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="simule avec FastTftEnv (fast_env/, bit-exact) (= env.fast)")
     # compat avec l'ancien CLI
     p.add_argument("--content", choices=["synthetic", "real"], default=None)
-    p.add_argument("--resolver", choices=["default", "heuristic", "neural"], default=None)
+    p.add_argument("--resolver", choices=["default", "heuristic", "neural", "combatnet", "engine", "tick"], default=None)
     p.add_argument("--surrogate", default=None)
     p.add_argument("--iterations", type=int, default=None, help="(compat) = total_games / games_per_iter")
     p.add_argument("--rollout-steps", type=int, default=None, help="(compat, ignoré)")
@@ -81,7 +84,7 @@ def resolve_args(args) -> dict:
         "collect.num_workers": args.num_workers, "collect.num_envs": args.num_envs,
         "run.checkpoint_every": args.checkpoint_every, "run.total_games": args.total_games,
         "run.games_per_iter": args.games_per_iter, "run.out": args.out, "run.seed": args.seed,
-        "run.resume": args.resume, "run.torch_threads": args.torch_threads,
+        "run.resume": args.resume, "run.init_from": args.init_from, "run.torch_threads": args.torch_threads,
         "env.content": args.content, "env.resolver": args.resolver, "env.surrogate": args.surrogate,
         "run.eval_games": args.eval_games, "run.eval_every": args.eval_every,
         "model.encoder_type": args.encoder_type, "env.fast": args.fast_env,
@@ -137,6 +140,13 @@ def train(cfg: dict) -> dict:
             optimizer.load_state_dict(ck["optimizer"])
         games_seen, it0 = int(ck.get("games_seen", 0)), int(ck.get("iteration", 0))
         print(f"reprise depuis {run['resume']} (it {it0}, {games_seen} parties)")
+    elif run.get("init_from"):
+        ck = load_checkpoint(run["init_from"], device)
+        if ck.get("encoder_type", "mlp") != enc_type:
+            raise ValueError(f"init_from {run['init_from']} : encodeur {ck.get('encoder_type')} "
+                             f"!= model.encoder_type {enc_type}")
+        policy.load_state_dict(ck["state_dict"])
+        print(f"poids initiaux : {run['init_from']} (compteurs remis à 0)")
     elif int((cfg.get("bc") or {}).get("games", 0)) > 0:
         # warm-start BC du bot scripté (PR attention-encoder) : stabilise le PPO depuis zéro
         from ..agent.bc import behavior_clone, collect_scripted_demos
@@ -153,6 +163,21 @@ def train(cfg: dict) -> dict:
         save_checkpoint(out / "policy_bc.pt", policy, env={"content": env_spec.content,
                         "resolver": env_spec.resolver}, iteration=0, games_seen=0, train_config=cfg,
                         metrics=bc_stats, encoder_type=enc_type, model_cfg=model_cfg(cfg))
+    lg = cfg.get("league") or {}
+    env_meta = {"content": env_spec.content, "resolver": env_spec.resolver}
+    ck_meta = {"encoder_type": enc_type, "model_cfg": mcfg}
+    if lg.get("enabled"):
+        from ..agent.checkpoint import load_policy
+
+        pool = LeaguePool(int(lg.get("max_size", 8)), lg.get("sampling", "pfsp"),
+                          float(lg.get("pfsp_power", 2.0)), float(lg.get("recent_prob", 0.25)),
+                          save_dir=(out / "league") if lg.get("save_snapshots", True) else None)
+        for m in lg.get("init_pool") or []:
+            anchor, _ = load_policy(m["path"], device, env=probe)
+            pool.add(anchor, m["name"], anchor=True, copy_policy=False)
+            print(f"ligue : ancre {m['name']} <- {m['path']}")
+    else:
+        pool = FrozenPool(int(cfg["lobby"]["frozen_pool_size"]))
     del probe
     # transition BC -> PPO (agent/kl_ppo.py) : ancre KL = policy juste après BC (ou reprise)
     kls = KLSchedule.from_dict(cfg.get("kl"))
@@ -164,9 +189,6 @@ def train(cfg: dict) -> dict:
     n_iters = max(1, -(-(total - games_seen) // gpi))
     coll = cfg["collect"]
     vec = make_vec_runner(min(int(coll["num_envs"]), gpi), int(coll["num_workers"]), env_spec, reward_cfg)
-    pool = FrozenPool(int(cfg["lobby"]["frozen_pool_size"]))
-    env_meta = {"content": env_spec.content, "resolver": env_spec.resolver}
-    ck_meta = {"encoder_type": enc_type, "model_cfg": mcfg}
     history: list[dict] = []
     log_path = out / "train_log.jsonl"
     print(f"encoder={enc_type} fast_env={env_spec.fast} "
@@ -213,6 +235,8 @@ def train(cfg: dict) -> dict:
                                    seed=pcfg.seed * 1_000_003 + games_seen, frozen_pool=pool,
                                    gamma=pcfg.gamma, lam=1.0 if warm else pcfg.gae_lambda)
             t_col = time.time() - t0
+            if isinstance(pool, LeaguePool):
+                pool.record(st.episodes)
             policy.train()
             t1 = time.time()
             metrics: dict = {}
@@ -241,6 +265,11 @@ def train(cfg: dict) -> dict:
                 "reward_terms": st.reward_terms, "collect_s": t_col, "update_s": t_upd,
                 "games_per_s": st.n_games / max(t_col, 1e-9), **metrics,
             }
+            if isinstance(pool, LeaguePool):
+                fr = st.placements.get("frozen", [])
+                rec["frozen_mean_placement"] = float(np.mean(fr)) if fr else None
+                rec["league"] = [{k: m[k] for k in ("name", "games", "win_rate", "sample_weight")}
+                                 for m in pool.summary()]
             print(f"it {it:4d} | games {games_seen:5d} | lobby L{lobby.learner}/F{lobby.frozen}/"
                   f"S{lobby.scripted}/R{lobby.random} | learner place {rec['learner_mean_placement']:.2f} "
                   f"top4 {rec['learner_top4']:.2f} | ret {st.mean_learner_return:+.2f} "
@@ -252,7 +281,16 @@ def train(cfg: dict) -> dict:
 
             snap_every = int(cfg["lobby"]["frozen_snapshot_every"])
             if snap_every and it % snap_every == 0:
-                pool.add(policy)
+                if isinstance(pool, LeaguePool):
+                    def _save(path, _it=it, _gs=games_seen):
+                        return save_checkpoint(path, policy, env=env_meta, iteration=_it,
+                                               games_seen=_gs, **ck_meta)
+                    pool.add(policy, f"snap_it{it}", iteration=it, save_fn=_save)
+                    print("     ligue : " + " ".join(
+                        f"{m['name']}(p_win {m['win_rate']:.2f}, w {m['sample_weight']:.2f})"
+                        for m in pool.summary()), flush=True)
+                else:
+                    pool.add(policy)
             if run["eval_every"] and (it % int(run["eval_every"]) == 0 or k == n_iters):
                 rec["eval_vs_scripted"] = _evaluate(policy, env_spec, run, coll, device, _eval_seed(it))
                 _maybe_best(rec["eval_vs_scripted"], it)
@@ -266,6 +304,8 @@ def train(cfg: dict) -> dict:
                                 iteration=it, games_seen=games_seen, train_config=cfg, metrics=rec, **ck_meta)
     finally:
         vec.close()
+        if isinstance(pool, LeaguePool):
+            pool.save_index(out / "league.json")
     final = save_checkpoint(out / "policy_final.pt", policy, optimizer=optimizer, env=env_meta,
                             iteration=it0 + n_iters, games_seen=games_seen, train_config=cfg,
                             metrics=history[-1] if history else {}, **ck_meta)

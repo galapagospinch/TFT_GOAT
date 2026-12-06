@@ -88,6 +88,32 @@ svg text { fill: var(--text-secondary); font-size: 11px; }
 .actions-list div { padding: 2px 0; border-bottom: 1px dashed var(--grid); }
 .tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); margin-right: 6px; }
 .hidden { display: none !important; }
+/* ---- XAI */
+.xai-grid { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(360px, 1.4fr); gap: 16px; }
+@media (max-width: 900px) { .xai-grid { grid-template-columns: 1fr; } }
+.steps { max-height: 520px; overflow: auto; font-size: 12px; border: 1px solid var(--grid); border-radius: 8px; }
+.step { display: grid; grid-template-columns: 34px 1fr 52px 56px; gap: 6px; align-items: center; padding: 5px 8px;
+  border-bottom: 1px solid var(--grid); cursor: pointer; }
+.step:hover { background: var(--surface-2); }
+.step.sel { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); }
+.step .n { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.step .p, .step .v { text-align: right; font-variant-numeric: tabular-nums; }
+.step .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xpanel h3 { font-size: 13px; margin: 12px 0 6px; }
+.xpanel h3:first-child { margin-top: 0; }
+.pbar { display: grid; grid-template-columns: minmax(120px, 1fr) 2fr 52px; gap: 8px; align-items: center; font-size: 12px; margin: 4px 0; }
+.pbar .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pbar .track { height: 14px; background: var(--grid); border-radius: 4px; overflow: hidden; }
+.pbar .fill { height: 100%; background: var(--text-secondary); opacity: .55; border-radius: 4px; }
+.pbar.chosen .fill { background: var(--accent); opacity: 1; }
+.pbar.chosen .lbl { font-weight: 700; }
+.pbar .num { text-align: right; font-variant-numeric: tabular-nums; }
+.kv { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; }
+.kv b { font-variant-numeric: tabular-nums; }
+.stackbar { display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: var(--grid); }
+.stackbar i { display: block; height: 100%; border-right: 1px solid var(--surface-1); }
+.actions-list div.xsel { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); }
+.seatbtn { margin: 4px 6px 0 0; }
 </style>
 </head>
 <body>
@@ -165,6 +191,31 @@ svg text { fill: var(--text-secondary); font-size: 11px; }
       </div>
     </div>
 
+    <div class="card hidden" id="xaiCard" style="margin-top:16px">
+      <h2 id="xaiTitle">의사결정 설명 (XAI)</h2>
+      <div id="xaiEmpty" class="small muted hidden"></div>
+      <div class="xai-grid" id="xaiBody">
+        <div>
+          <div class="small muted" style="margin-bottom:6px">이번 라운드 결정 스텝 <span class="muted">(클릭 또는 ↑/↓ · 확률 = 선택한 행동의 정책 확률, V = 상태 가치)</span></div>
+          <div class="steps" id="xaiSteps"></div>
+        </div>
+        <div class="xpanel">
+          <h3 id="xaiStepTitle">스텝</h3>
+          <div class="kv" id="xaiKv"></div>
+          <h3>상위 5개 합법 행동 — 정책 확률</h3>
+          <div id="xaiTop"></div>
+          <h3>상태 가치 V(s) 추이 <span class="muted small">(게임 전체 · 굵은 점 = 라운드 평균 · 클릭 = 이동)</span></h3>
+          <div id="xaiValue"></div>
+          <div id="xaiAttnWrap">
+            <h3>Attention — [CLS]가 주목한 토큰 <span class="muted small">(마지막 층, 헤드 평균)</span></h3>
+            <div class="stackbar" id="xaiAttnGroups"></div>
+            <div class="legend" id="xaiAttnLegend"></div>
+            <div id="xaiAttnTop" style="margin-top:6px"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="grid2" style="margin-top:16px">
       <div class="card"><h2>골드 추이 (라운드 종료 시점)</h2><div id="goldChart"></div><div class="legend" id="goldLegend"></div></div>
       <div class="card"><h2>체력 추이 (전투 후)</h2><div id="hpChart"></div><div class="legend" id="hpLegend"></div></div>
@@ -179,7 +230,7 @@ svg text { fill: var(--text-secondary); font-size: 11px; }
 <script>
 "use strict";
 // ---------------------------------------------------------------- état
-const S = { replays: {}, current: null, round: 0, player: "player_0", playing: null, hidden: new Set() };
+const S = { replays: {}, current: null, round: 0, player: "player_0", step: 0, playing: null, hidden: new Set() };
 const $ = (id) => document.getElementById(id);
 const PLAYER_VARS = ["--s1","--s2","--s3","--s4","--s5","--s6","--s7","--s8"];
 const css = (v) => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(v).trim();
@@ -255,26 +306,36 @@ function select(name) {
   $("slider").max = R.rounds.length - 1;
   S.round = Math.min(S.round, R.rounds.length - 1);
   $("slider").value = S.round;
+  const xs = xaiSeats(R);
+  if (xs.length && !xs.includes(S.player)) S.player = xs[0];
+  S.step = 0;
   const seatTxt = Object.entries(R.seats).map(([k, v]) => `${short(k)}=${v}`).join(" · ");
   $("replayMeta").textContent = `seed ${R.seed} · resolver ${R.resolver} · patch ${R.patch} · dieux du lobby : ${R.lobby_gods.join(", ")} · ${seatTxt}`;
   renderAll();
 }
-$("slider").addEventListener("input", (e) => { S.round = +e.target.value; renderRound(); drawCharts(); });
+$("slider").addEventListener("input", (e) => { S.round = +e.target.value; S.step = 0; renderRound(); drawCharts(); });
 $("playBtn").addEventListener("click", () => {
   if (S.playing) { clearInterval(S.playing); S.playing = null; $("playBtn").textContent = "▶"; return; }
   $("playBtn").textContent = "⏸";
   S.playing = setInterval(() => {
     if (!S.current) return;
     if (S.round >= S.current.rounds.length - 1) { $("playBtn").click(); return; }
-    S.round++; $("slider").value = S.round; renderRound(); drawCharts();
+    S.round++; S.step = 0; $("slider").value = S.round; renderRound(); drawCharts();
   }, 700);
 });
 document.addEventListener("keydown", (e) => {
   if (!S.current || e.target.tagName === "SELECT") return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    const n = xaiSteps(S.current.rounds[S.round], S.player).length;
+    if (!n) return;
+    e.preventDefault();
+    S.step = Math.max(0, Math.min(n - 1, S.step + (e.key === "ArrowDown" ? 1 : -1)));
+    renderXai(S.current.rounds[S.round]); return;
+  }
   if (e.key === "ArrowRight") { S.round = Math.min(S.round + 1, S.current.rounds.length - 1); }
   else if (e.key === "ArrowLeft") { S.round = Math.max(S.round - 1, 0); }
   else return;
-  $("slider").value = S.round; renderRound(); drawCharts();
+  S.step = 0; $("slider").value = S.round; renderRound(); drawCharts();
 });
 
 function renderAll() { renderStats(); if (S.current) { renderRound(); drawCharts(); } }
@@ -327,7 +388,7 @@ function renderRound() {
   });
   $("lobbyTable").innerHTML = `<tr><th>P</th><th>좌석</th><th>체력</th><th class="num">골드</th><th class="num">Lv</th><th class="num">연승</th><th class="num">보드</th><th class="num">최종</th></tr>` + rows.join("");
   $("lobbyTable").querySelectorAll("tr[data-pid]").forEach((tr) => tr.addEventListener("click", () => {
-    S.player = tr.dataset.pid; renderRound(); drawCharts();
+    S.player = tr.dataset.pid; S.step = 0; renderRound(); drawCharts();
   }));
   $("fightTable").innerHTML = rd.fights.length
     ? `<tr><th>대결</th><th>승자</th><th class="num">생존 유닛</th></tr>` + rd.fights.map((f) =>
@@ -352,6 +413,7 @@ function renderPlayer(rd) {
   if (!pr) {
     ["boardUnits","benchUnits","traitChips","augChips","shopChips","actionList"].forEach((id) => $(id).innerHTML = "");
     $("boardUnits").innerHTML = '<span class="muted">이 라운드에는 이미 탈락</span>';
+    renderXai(rd);
     return;
   }
   const e = pr.end;
@@ -377,10 +439,140 @@ function renderPlayer(rd) {
     const c = R.champions[api] || { name: api, cost: "?" };
     return `<span class="chip">${esc(c.name)} <span class="muted">${c.cost}g</span></span>`;
   }).join("") + `<div class="small muted">시작: ${pr.start.gold}g · Lv${pr.start.level} · HP ${pr.start.hp}</div>`;
-  $("actionList").innerHTML = pr.actions.length ? pr.actions.map((a) => {
+  $("actionList").innerHTML = pr.actions.length ? pr.actions.map((a, i) => {
     const what = a.name ? esc(a.name) + (a.cost ? ` (${a.cost}g)` : "") + (a.tier ? ` [${esc(a.tier)}]` : "") + (a.god ? ` → ${esc(a.god)}` : "") : "";
-    return `<div><span class="tag">${a.type}</span>${what} <span class="muted">· ${a.gold}g</span></div>`;
+    return `<div data-ai="${i}"><span class="tag">${a.type}</span>${what} <span class="muted">· ${a.gold}g</span></div>`;
   }).join("") : '<span class="muted small">PASS만 함</span>';
+  renderXai(rd);
+}
+
+// ---------------------------------------------------------------- XAI (champs optionnels)
+// Un replay sans `xai` (ancien format /1) : la carte reste cachée, rien d'autre ne change.
+const xaiSeats = (R) => Object.keys((R && R.xai && R.xai.seats) || {});
+const xaiSteps = (rd, pid) => (rd && rd.players[pid] && Array.isArray(rd.players[pid].xai)) ? rd.players[pid].xai : [];
+const fmtP = (p) => (100 * (p || 0)).toFixed(1) + "%";
+const ATTN_GROUPS = [["board", "보드", "--s1"], ["bench", "벤치", "--s2"], ["shop", "상점", "--s3"],
+  ["trait", "시너지", "--s4"], ["opp", "상대", "--s7"], ["global", "전역", "--s6"]];
+
+function renderXai(rd) {
+  const R = S.current, card = $("xaiCard");
+  const seats = xaiSeats(R);
+  if (!seats.length) { card.classList.add("hidden"); return; }
+  card.classList.remove("hidden");
+  const info = R.xai.seats[S.player];
+  $("xaiTitle").innerHTML = `의사결정 설명 (XAI) · <i class="swatch" style="background:${pColor(S.player)}"></i>${short(S.player)} ${esc(R.seats[S.player])}` +
+    (info ? ` <span class="muted small">· ${esc(info.encoder_type || "?")} · ${esc(info.mode || "")} · ${esc((info.checkpoint || "").split("/").pop())}</span>` : "");
+  const steps = xaiSteps(rd, S.player);
+  const empty = $("xaiEmpty");
+  if (!info || !steps.length) {
+    $("xaiBody").classList.add("hidden"); empty.classList.remove("hidden");
+    empty.innerHTML = (info ? "이 라운드에는 이 좌석의 결정 스텝이 없습니다." : "이 좌석은 XAI 기록이 없습니다.") +
+      ` XAI 좌석: ` + seats.map((p) => `<button class="seatbtn small" data-pid="${p}">${short(p)} ${esc(R.seats[p])}</button>`).join("");
+    empty.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { S.player = b.dataset.pid; S.step = 0; renderRound(); drawCharts(); }));
+    drawValueChart();
+    return;
+  }
+  $("xaiBody").classList.remove("hidden"); empty.classList.add("hidden");
+  S.step = Math.max(0, Math.min(S.step, steps.length - 1));
+  $("xaiSteps").innerHTML = steps.map((st, i) =>
+    `<div class="step ${i === S.step ? "sel" : ""}" data-i="${i}" title="${esc(st.label)}">` +
+    `<span class="n">#${st.step ?? i}</span><span class="lbl"><span class="tag">${esc(st.type)}</span>${esc(st.label.replace(/^\S+\s?/, "") || st.type)}</span>` +
+    `<span class="p">${fmtP(st.prob)}</span><span class="v">V ${(+st.value).toFixed(2)}</span></div>`).join("");
+  $("xaiSteps").querySelectorAll(".step").forEach((el) => el.addEventListener("click", () => { S.step = +el.dataset.i; renderXai(rd); }));
+  const selEl = $("xaiSteps").querySelector(".step.sel");
+  if (selEl) selEl.scrollIntoView({ block: "nearest" });
+  // action effective correspondante dans la liste des actions
+  $("actionList").querySelectorAll("div[data-ai]").forEach((el) => el.classList.toggle("xsel", +el.dataset.ai === steps[S.step].action_index));
+  renderStep(steps[S.step]);
+  drawValueChart();
+}
+
+function renderStep(st) {
+  $("xaiStepTitle").textContent = `결정 #${st.step} — ${st.label}`;
+  const kv = [["선택 확률", fmtP(st.prob)], ["순위", st.rank ? `${st.rank} / ${st.n_legal}` : "—"],
+    ["V(s)", (+st.value).toFixed(3)], ["엔트로피", (+st.entropy).toFixed(2)], ["골드", st.gold + "g"]];
+  if (st.coerced_to != null) kv.push(["주의", "불법 행동 → env가 대체"]);
+  $("xaiKv").innerHTML = kv.map(([k, v]) => `<span class="muted">${k} <b style="color:var(--text-primary)">${esc(v)}</b></span>`).join("");
+  const top = st.top || [];
+  const max = Math.max(...top.map((t) => t.prob), 1e-6);
+  const chosenIn = top.some((t) => t.action === st.action);
+  const rows = top.map((t) => ({ ...t, chosen: t.action === st.action }));
+  if (!chosenIn) rows.push({ action: st.action, prob: st.prob, label: st.label + " (선택)", chosen: true });
+  $("xaiTop").innerHTML = rows.map((t) =>
+    `<div class="pbar ${t.chosen ? "chosen" : ""}" title="${esc(t.label)} · action ${t.action}"><span class="lbl">${t.chosen ? "▶ " : ""}${esc(t.label)}</span>` +
+    `<span class="track"><span class="fill" style="display:block;width:${(100 * t.prob / max).toFixed(1)}%"></span></span><span class="num">${fmtP(t.prob)}</span></div>`).join("") ||
+    '<span class="muted small">—</span>';
+  const at = st.attention;
+  $("xaiAttnWrap").classList.toggle("hidden", !at);
+  if (!at) return;
+  const tot = ATTN_GROUPS.reduce((a, [g]) => a + (at.groups[g] || 0), 0) || 1;
+  $("xaiAttnGroups").innerHTML = ATTN_GROUPS.map(([g, nm, v]) => {
+    const w = at.groups[g] || 0;
+    return w > 0 ? `<i style="width:${(100 * w / tot).toFixed(2)}%;background:${css(v)}" title="${nm} ${fmtP(w)}"></i>` : "";
+  }).join("");
+  $("xaiAttnLegend").innerHTML = ATTN_GROUPS.map(([g, nm, v]) =>
+    `<span><i class="swatch" style="background:${css(v)}"></i>${nm} ${fmtP(at.groups[g] || 0)}</span>`).join("") +
+    `<span class="muted">[CLS] ${fmtP(at.groups.cls || 0)}</span>`;
+  const amax = Math.max(...at.top.map((t) => t.w), 1e-6);
+  const gcol = Object.fromEntries(ATTN_GROUPS.map(([g, , v]) => [g, css(v)]));
+  $("xaiAttnTop").innerHTML = at.top.map((t) =>
+    `<div class="pbar"><span class="lbl"><i class="swatch" style="background:${gcol[t.group] || "#999"}"></i>${esc(t.label)}</span>` +
+    `<span class="track"><span class="fill" style="display:block;width:${(100 * t.w / amax).toFixed(1)}%;background:${gcol[t.group] || "#999"};opacity:.85"></span></span>` +
+    `<span class="num">${fmtP(t.w)}</span></div>`).join("");
+}
+
+function drawValueChart() {
+  // V(s) de chaque décision du joueur sélectionné, sur toute la partie ; points = moyenne par round
+  const R = S.current, el = $("xaiValue");
+  const pts = [];
+  R.rounds.forEach((rd, ri) => xaiSteps(rd, S.player).forEach((st, si) => pts.push({ ri, si, st })));
+  if (!pts.length) { el.innerHTML = '<span class="muted small">데이터 없음</span>'; return; }
+  const W = el.clientWidth || 520, H = 190, m = { l: 40, r: 12, t: 10, b: 24 };
+  const vals = pts.map((p) => +p.st.value);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (hi - lo < 1e-6) { lo -= 0.5; hi += 0.5; }
+  const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+  const x = (i) => m.l + (W - m.l - m.r) * (pts.length > 1 ? i / (pts.length - 1) : 0.5);
+  const y = (v) => H - m.b - (H - m.t - m.b) * ((v - lo) / (hi - lo));
+  let g = "";
+  for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4, yy = y(v);
+    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${yy}" y2="${yy}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${yy + 4}" text-anchor="end">${v.toFixed(2)}</text>`; }
+  if (lo < 0 && hi > 0) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}" stroke="var(--text-secondary)" stroke-opacity=".5"/>`;
+  // bandes de rounds : round courant surligné, libellés d'étape espacés
+  const byRound = {};
+  pts.forEach((p, i) => { (byRound[p.ri] = byRound[p.ri] || []).push(i); });
+  const rkeys = Object.keys(byRound).map(Number);
+  const lblStep = Math.max(1, Math.ceil(rkeys.length / 9));
+  rkeys.forEach((ri, k) => {
+    const idx = byRound[ri], x0 = x(idx[0]), x1 = x(idx[idx.length - 1]);
+    if (ri === S.round) g += `<rect x="${x0 - 3}" y="${m.t}" width="${Math.max(6, x1 - x0 + 6)}" height="${H - m.t - m.b}" fill="var(--accent)" fill-opacity=".10"/>`;
+    if (k % lblStep === 0) g += `<text x="${(x0 + x1) / 2}" y="${H - 6}" text-anchor="middle">${R.rounds[ri].stage}</text>`;
+  });
+  let d = "";
+  pts.forEach((p, i) => { d += (i ? "L" : "M") + x(i).toFixed(1) + "," + y(+p.st.value).toFixed(1); });
+  const col = pColor(S.player);
+  g += `<path d="${d}" fill="none" stroke="${col}" stroke-width="1.5" stroke-opacity=".55" stroke-linejoin="round"/>`;
+  // moyennes par round
+  let dm = "";
+  rkeys.forEach((ri, k) => {
+    const idx = byRound[ri], mv = idx.reduce((a, i) => a + +pts[i].st.value, 0) / idx.length, cx = (x(idx[0]) + x(idx[idx.length - 1])) / 2;
+    dm += (k ? "L" : "M") + cx.toFixed(1) + "," + y(mv).toFixed(1);
+    g += `<circle cx="${cx}" cy="${y(mv)}" r="3.5" fill="${col}" stroke="var(--surface-1)" stroke-width="1.5"/>`;
+  });
+  g = g.replace(`<path d="${d}"`, `<path d="${dm}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round"/><path d="${d}"`);
+  const cur = pts.findIndex((p) => p.ri === S.round && p.si === S.step);
+  if (cur >= 0) g += `<line x1="${x(cur)}" x2="${x(cur)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--text-secondary)" stroke-dasharray="3 3"/>` +
+    `<circle cx="${x(cur)}" cy="${y(+pts[cur].st.value)}" r="5.5" fill="var(--accent)" stroke="var(--surface-1)" stroke-width="2"/>`;
+  g += `<rect class="hit" x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent"/>`;
+  el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="value estimate">${g}</svg>`;
+  const hit = el.querySelector(".hit");
+  const at = (ev) => { const r = el.querySelector("svg").getBoundingClientRect();
+    return Math.max(0, Math.min(pts.length - 1, Math.round(((ev.clientX - r.left) - m.l) / ((W - m.l - m.r) / Math.max(1, pts.length - 1))))); };
+  hit.addEventListener("mousemove", (ev) => { const p = pts[at(ev)];
+    showTip(`<b>${R.rounds[p.ri].stage}</b> · 결정 #${p.st.step}<br>${esc(p.st.label)} (${fmtP(p.st.prob)})<br>V(s) = ${(+p.st.value).toFixed(3)}`, ev); });
+  hit.addEventListener("mouseleave", hideTip);
+  hit.addEventListener("click", (ev) => { const p = pts[at(ev)];
+    S.round = p.ri; S.step = p.si; $("slider").value = S.round; renderRound(); drawCharts(); });
 }
 
 // ---------------------------------------------------------------- graphiques SVG
@@ -434,7 +626,7 @@ function lineChart(el, labels, ser, opt) {
   hit.addEventListener("click", (ev) => {
     const r = el.querySelector("svg").getBoundingClientRect();
     S.round = Math.max(0, Math.min(labels.length - 1, Math.round(((ev.clientX - r.left) - m.l) / ((W - m.l - m.r) / Math.max(1, labels.length - 1)))));
-    $("slider").value = S.round; renderRound(); drawCharts();
+    S.step = 0; $("slider").value = S.round; renderRound(); drawCharts();
   });
 }
 
@@ -515,6 +707,7 @@ function drawCharts() {
   lineChart($("lvlChart"), labels, series("level"), { label: "level", yMin: 1, intTicks: true });
   ["goldLegend","hpLegend","lvlLegend"].forEach((id) => legend($(id)));
   stackedActions($("actChart"));
+  if (xaiSeats(S.current).length) drawValueChart();
 }
 addEventListener("resize", () => { if (S.current) drawCharts(); renderStats(); });
 loadFromServer();

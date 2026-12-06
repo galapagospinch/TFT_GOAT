@@ -26,6 +26,9 @@ from ..agent.checkpoint import load_policy
 from ..agent.runner import EnvSpec
 from ..agent.train_config import resolve_device
 
+# nom CLI -> nom EnvSpec.resolver
+COMBAT_RESOLVERS = {"heuristic": "heuristic", "tick": "engine", "combatnet": "neural"}
+
 
 def _training_table(log_path: Path, every: int = 1) -> str:
     rows = [json.loads(line) for line in log_path.read_text().splitlines() if line.strip()]
@@ -59,6 +62,10 @@ def main() -> None:
     p.add_argument("--baselines", action="store_true", help="ajoute scripted/random vs 7 scripted")
     p.add_argument("--content", default=None, help="surcharge le contenu du checkpoint")
     p.add_argument("--resolver", default=None)
+    p.add_argument("--combat-resolver", choices=sorted(COMBAT_RESOLVERS), default=None,
+                   help="résolution des combats : heuristic (défaut d'entraînement), tick (vrai "
+                        "moteur tick-by-tick) ou combatnet (surrogate neuronal) ; prime sur --resolver")
+    p.add_argument("--surrogate", default=None, help="checkpoint CombatNet (pour combatnet)")
     p.add_argument("--fast-env", action=argparse.BooleanOptionalAction, default=True,
                    help="simule avec FastTftEnv (bit-exact, plus rapide ; défaut : oui)")
     p.add_argument("--train-log", default=None, help="train_log.jsonl à résumer dans le rapport")
@@ -74,7 +81,10 @@ def main() -> None:
     env_meta = dict(ck.get("env") or {})
     content = args.content or env_meta.get("content", "synthetic")
     resolver = args.resolver or env_meta.get("resolver", "default")
-    surrogate = (ck.get("train_config") or {}).get("env", {}).get("surrogate", "runs/surrogate/combatnet.pt")
+    if args.combat_resolver:
+        resolver = COMBAT_RESOLVERS[args.combat_resolver]
+    surrogate = args.surrogate or (ck.get("train_config") or {}).get("env", {}).get(
+        "surrogate", "runs/surrogate/combatnet.pt")
     spec = EnvSpec(content=content, resolver=resolver, surrogate=surrogate, fast=args.fast_env)
 
     common = dict(num_workers=args.num_workers, num_envs=args.num_envs, seed=args.seed, device=device)
@@ -120,7 +130,8 @@ def main() -> None:
             "checkpoint": str(args.checkpoint),
             "iteration": ck.get("iteration"),
             "games_seen": ck.get("games_seen"),
-            "env": {"content": content, "resolver": resolver},
+            "env": {"content": content, "resolver": resolver,
+                    **({"surrogate": surrogate} if resolver == "neural" else {})},
             "n_games": args.games,
             "reward": (ck.get("train_config") or {}).get("reward"),
             "torch": torch.__version__,

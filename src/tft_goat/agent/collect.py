@@ -94,11 +94,14 @@ def play_games(
     deterministic: bool = False,
     gamma: float = 0.997,
     lam: float = 0.95,
+    frozen_ids_fn=None,
 ) -> tuple[Batch | None, RolloutStats]:
     """Joue exactement `n_games` parties complètes sur `vec` (N runners).
 
     `lobby_fn(game_idx) -> LobbySpec`. Si `record`, construit un Batch PPO avec les transitions
     learner (+ GAE par trajectoire). Sinon (évaluation) ne renvoie que les stats.
+    `frozen_ids_fn(game_idx, lobby) -> list[int]` (optionnel) impose les membres du pool joués
+    par les sièges frozen (éval de ligue) au lieu de `frozen_pool.sample_ids`.
     """
     rng = np.random.default_rng(seed + 31)
     stats = RolloutStats()
@@ -123,7 +126,10 @@ def play_games(
             # pas encore de version figée -> ces sièges deviennent scriptés
             lobby = LobbySpec(learner=lobby.learner, frozen=0,
                               scripted=lobby.scripted + lobby.frozen, random=lobby.random)
-        fids = frozen_pool.sample_ids(lobby.frozen, rng) if frozen_pool else []
+        if frozen_ids_fn is not None:
+            fids = list(frozen_ids_fn(started, lobby))
+        else:
+            fids = frozen_pool.sample_ids(lobby.frozen, rng) if frozen_pool else []
         args = (seed + started, lobby, fids)
         started += 1
         return args
