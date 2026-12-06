@@ -27,9 +27,11 @@ def _setup(sample_content, comps):
 
 def test_equip_illegal_without_recipe(sample_content):
     # Le contenu synthétique donne désormais une recette à TOUTE paire (comme le vrai TFT) :
-    # on retire la recette BF+BF pour reproduire une paire sans recette.
+    # on retire la recette BF+BF pour reproduire une paire sans recette (patch distinct : les
+    # recettes sont mises en cache par `content.patch`, cf. env/items.py).
     items = {k: v for k, v in sample_content.items.items() if k != "it_bf_bf"}
-    st, p = _setup(sample_content.model_copy(update={"items": items}), ["cmp_bf", "cmp_bf"])
+    content = sample_content.model_copy(update={"items": items, "patch": "test-no-bfbf"})
+    st, p = _setup(content, ["cmp_bf", "cmp_bf"])
     assert not legal_mask(st, p)[EQUIP]
 
 

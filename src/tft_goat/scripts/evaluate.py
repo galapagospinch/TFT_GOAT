@@ -58,6 +58,8 @@ def main() -> None:
     p.add_argument("--baselines", action="store_true", help="ajoute scripted/random vs 7 scripted")
     p.add_argument("--content", default=None, help="surcharge le contenu du checkpoint")
     p.add_argument("--resolver", default=None)
+    p.add_argument("--fast-env", action=argparse.BooleanOptionalAction, default=True,
+                   help="simule avec FastTftEnv (bit-exact, plus rapide ; défaut : oui)")
     p.add_argument("--train-log", default=None, help="train_log.jsonl à résumer dans le rapport")
     p.add_argument("--note", action="append", default=[])
     p.add_argument("--compare", action="append", default=[], metavar="LABEL=CKPT",
@@ -72,7 +74,7 @@ def main() -> None:
     content = args.content or env_meta.get("content", "synthetic")
     resolver = args.resolver or env_meta.get("resolver", "default")
     surrogate = (ck.get("train_config") or {}).get("env", {}).get("surrogate", "runs/surrogate/combatnet.pt")
-    spec = EnvSpec(content=content, resolver=resolver, surrogate=surrogate)
+    spec = EnvSpec(content=content, resolver=resolver, surrogate=surrogate, fast=args.fast_env)
 
     common = dict(num_workers=args.num_workers, num_envs=args.num_envs, seed=args.seed, device=device)
     configs = []
