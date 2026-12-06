@@ -1,0 +1,88 @@
+{
+  "sampling": "pfsp",
+  "pfsp_power": 2.0,
+  "recent_prob": 0.25,
+  "max_size": 8,
+  "members": [
+    {
+      "name": "mlp_ft_3.09",
+      "anchor": true,
+      "added_at": 0,
+      "wins": 6051.0,
+      "games": 11790.0,
+      "path": null,
+      "win_rate": 0.5132293080054274,
+      "sample_weight": 0.12098746796996387
+    },
+    {
+      "name": "snap_it16",
+      "anchor": false,
+      "added_at": 16,
+      "wins": 3681.0,
+      "games": 7204.0,
+      "path": "runs/selfplay_league/league/snap_it16.pt",
+      "win_rate": 0.5109630863169581,
+      "sample_weight": 0.12211663485845321
+    },
+    {
+      "name": "snap_it24",
+      "anchor": false,
+      "added_at": 24,
+      "wins": 2806.0,
+      "games": 5532.0,
+      "path": "runs/selfplay_league/league/snap_it24.pt",
+      "win_rate": 0.5072280448138778,
+      "sample_weight": 0.1239891007996939
+    },
+    {
+      "name": "snap_it32",
+      "anchor": false,
+      "added_at": 32,
+      "wins": 2380.0,
+      "games": 4822.0,
+      "path": "runs/selfplay_league/league/snap_it32.pt",
+      "win_rate": 0.4935737976782753,
+      "sample_weight": 0.13095554122923292
+    },
+    {
+      "name": "snap_it40",
+      "anchor": false,
+      "added_at": 40,
+      "wins": 1786.0,
+      "games": 3542.0,
+      "path": "runs/selfplay_league/league/snap_it40.pt",
+      "win_rate": 0.5042325056433409,
+      "sample_weight": 0.12550113130228463
+    },
+    {
+      "name": "snap_it48",
+      "anchor": false,
+      "added_at": 48,
+      "wins": 1410.0,
+      "games": 2830.0,
+      "path": "runs/selfplay_league/league/snap_it48.pt",
+      "win_rate": 0.4982344632768362,
+      "sample_weight": 0.12855625190140305
+    },
+    {
+      "name": "snap_it56",
+      "anchor": false,
+      "added_at": 56,
+      "wins": 1082.0,
+      "games": 2102.0,
+      "path": "runs/selfplay_league/league/snap_it56.pt",
+      "win_rate": 0.5147338403041825,
+      "sample_weight": 0.12024071700975515
+    },
+    {
+      "name": "snap_it64",
+      "anchor": false,
+      "added_at": 64,
+      "wins": 0.0,
+      "games": 0.0,
+      "path": "runs/selfplay_league/league/snap_it64.pt",
+      "win_rate": 0.5,
+      "sample_weight": 0.12765315492921328
+    }
+  ]
+}

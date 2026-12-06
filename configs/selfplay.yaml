@@ -1,0 +1,81 @@
+# Ligue self-play (Fictitious Self-Play / PFSP) — casse le sur-apprentissage contre le bot scripté.
+# Départ : la meilleure MLP (3.09 vs 7 scriptés, reports/final_integrated_report.md).
+# Lobby de 8 : 2 sièges learner (policy courante) + sièges frozen tirés dans le pool historique
+# (ancre = checkpoint de départ, jamais évincée + snapshots périodiques) + bots scriptés.
+#   .venv/bin/python -m tft_goat.scripts.train --config configs/selfplay.yaml --torch-threads 4
+# Évaluation croisée : .venv/bin/python -m scripts.eval_league  · rapport : reports/selfplay_league_report.md
+run:
+  out: runs/selfplay_league
+  seed: 17
+  device: auto
+  torch_threads: 4
+  total_games: 6144          # >= 6000 parties de self-play (64 it x 96)
+  games_per_iter: 96
+  checkpoint_every: 8
+  eval_every: 16
+  eval_games: 128            # éval en cours de run vs 7 scriptés (indicative ; l'éval finale = 1000 parties)
+  resume: null
+  init_from: reports/checkpoints/integrated_mlp_ft_set17.pt
+env:
+  content: real
+  resolver: heuristic
+  surrogate: runs/surrogate/combatnet.pt
+  fast: true
+collect:
+  num_workers: 3
+  num_envs: 48
+ppo:
+  lr: 0.0001                 # fine-tuning d'un modèle déjà entraîné : lr réduit
+  anneal_lr: true
+  gamma: 0.995
+  gae_lambda: 0.95
+  clip_coef: 0.2
+  value_coef: 0.5
+  entropy_coef: 0.01
+  max_grad_norm: 0.5
+  update_epochs: 4
+  minibatch_size: 1024
+  target_kl: 0.03
+  embed_dim: 16
+  hidden_dim: 256
+lobby:
+  frozen_pool_size: 8        # (ignoré avec league.enabled : voir league.max_size)
+  frozen_snapshot_every: 8   # un snapshot dans la ligue toutes les 8 it (= 768 parties)
+  curriculum:
+  - until: 0.25              # transition douce : encore 3 scriptés
+    learner: 2
+    frozen: 3
+    scripted: 3
+  - until: 1.0               # ligue : majorité de versions passées, 2 scriptés pour l'ancrage
+    learner: 2
+    frozen: 4
+    scripted: 2
+league:
+  enabled: true
+  max_size: 8
+  sampling: pfsp             # uniform (FSP) | pfsp | recent
+  pfsp_power: 2.0
+  recent_prob: 0.25
+  save_snapshots: true
+  init_pool:
+  - name: mlp_ft_3.09
+    path: reports/checkpoints/integrated_mlp_ft_set17.pt
+model:
+  encoder_type: mlp
+  d_model: 64
+  n_heads: 4
+  n_layers: 2
+  ff_mult: 2
+  dropout: 0.0
+  use_champion_tables: true
+bc:
+  games: 0
+reward:
+  placement: 1.0
+  round_survival: 0.02
+  hp_loss: 0.5
+  interest: 0.03
+  synergy: 0.05
+  star_up: 0.1
+  board_fill: 0.1
+  excess_gold: 0.05
