@@ -34,7 +34,7 @@ ppo:
   gae_lambda: 0.95
   clip_coef: 0.2
   value_coef: 0.5
-  entropy_coef: 0.003       # 0.01 faisait monter l'entropie 0.26 -> 1.24 (oubli du BC)
+  entropy_coef: 0.01        # v1 (0.003 + β 0.5) figeait la policy au niveau BC (H 0.26 constant)
   max_grad_norm: 0.5
   update_epochs: 3          # 4 -> 3 : budget temps (update attention CPU ~60-100 s/it)
   minibatch_size: 1024
@@ -42,9 +42,9 @@ ppo:
   embed_dim: 16
   hidden_dim: 256
 kl:
-  coef: 0.5                 # β initial de β·KL(π_BC ‖ π_θ)
-  coef_end: 0.02            # β résiduel (ancre faible jusqu'à la fin)
-  decay_until: 0.6          # décroissance linéaire sur 60 % du budget
+  coef: 0.1                 # β initial de β·KL(π_BC ‖ π_θ) (v1 : 0.5 -> ancre trop forte, cf. rapport)
+  coef_end: 0.0             # ancre retirée une fois la transition passée
+  decay_until: 0.3          # décroissance linéaire sur les 30 premiers % du budget
   critic_warmup_iters: 2    # 192 parties : seule la value_head apprend (retours Monte-Carlo)
   critic_warmup_lr: 0.001
   lr_warmup: 0.08           # LR 10 % -> 100 % sur les ~500 premières parties de PPO

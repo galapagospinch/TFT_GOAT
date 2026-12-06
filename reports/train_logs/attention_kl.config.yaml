@@ -1,0 +1,79 @@
+run:
+  out: runs/attention_kl
+  seed: 0
+  device: auto
+  torch_threads: 4
+  total_games: 6336
+  games_per_iter: 96
+  checkpoint_every: 8
+  eval_every: 8
+  eval_games: 128
+  resume: null
+  eval_at_start: true
+  eval_fixed_seed: true
+  save_best: true
+env:
+  content: real
+  resolver: heuristic
+  surrogate: runs/surrogate/combatnet.pt
+  fast: true
+model:
+  encoder_type: attention
+  d_model: 64
+  n_heads: 4
+  n_layers: 2
+  ff_mult: 2
+  dropout: 0.0
+  use_champion_tables: true
+collect:
+  num_workers: 3
+  num_envs: 48
+ppo:
+  lr: 0.0003
+  anneal_lr: true
+  gamma: 0.995
+  gae_lambda: 0.95
+  clip_coef: 0.2
+  value_coef: 0.5
+  entropy_coef: 0.01
+  max_grad_norm: 0.5
+  update_epochs: 3
+  minibatch_size: 1024
+  target_kl: 0.03
+  embed_dim: 16
+  hidden_dim: 256
+lobby:
+  frozen_pool_size: 5
+  frozen_snapshot_every: 10
+  curriculum:
+  - until: 0.15
+    learner: 2
+    scripted: 3
+    random: 3
+  - until: 0.7
+    learner: 2
+    scripted: 6
+  - until: 1.0
+    learner: 2
+    frozen: 1
+    scripted: 5
+reward:
+  placement: 1.0
+  round_survival: 0.02
+  hp_loss: 0.5
+  interest: 0.03
+  synergy: 0.05
+  star_up: 0.1
+  board_fill: 0.1
+  excess_gold: 0.05
+bc:
+  games: 100
+  epochs: 4
+  lr: 0.001
+kl:
+  coef: 0.1
+  coef_end: 0.0
+  decay_until: 0.3
+  critic_warmup_iters: 2
+  critic_warmup_lr: 0.001
+  lr_warmup: 0.08
