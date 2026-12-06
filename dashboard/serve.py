@@ -6,8 +6,9 @@ Usage :
 
 Routes :
   /                 -> dashboard/index.html
-  /api/replays      -> liste JSON des fichiers replays/*.json (+ résumé : seed, sièges, placements)
-  /replays/<f>.json -> le replay brut
+  /api/replays      -> liste JSON des fichiers replays/**/*.json (+ résumé : seed, sièges, placements,
+                       présence de données XAI) ; `file` = chemin relatif (ex. xai/x.json)
+  /replays/<f>.json -> le replay brut (sous-dossiers autorisés, jamais hors de --replays)
 Écoute sur 127.0.0.1 uniquement (pas d'exposition réseau).
 """
 
@@ -25,13 +26,15 @@ ROOT = Path(__file__).resolve().parents[1]
 DASHBOARD = ROOT / "dashboard"
 
 
-def summarize(path: Path) -> dict:
+def summarize(path: Path, root: Path | None = None) -> dict:
+    rel = path.relative_to(root).as_posix() if root is not None else path.name
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        return {"file": path.name, "error": str(exc)}
+        return {"file": rel, "error": str(exc)}
     return {
-        "file": path.name,
+        "file": rel,
+        "xai": bool(data.get("xai")),
         "bytes": path.stat().st_size,
         "seed": data.get("seed"),
         "resolver": data.get("resolver"),
@@ -40,6 +43,15 @@ def summarize(path: Path) -> dict:
         "n_rounds": data.get("n_rounds"),
         "meta": data.get("meta"),
     }
+
+
+def resolve_replay(root: Path, rel: str) -> Path | None:
+    """Chemin d'un replay demandé, ou None s'il sort de `root` (pas de traversée) / n'existe pas."""
+    root = root.resolve()
+    f = (root / rel).resolve()
+    if not f.is_relative_to(root) or f.suffix != ".json" or not f.is_file():
+        return None
+    return f
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -62,12 +74,11 @@ class Handler(SimpleHTTPRequestHandler):
         if path in ("/", "/index.html"):
             return self._file(DASHBOARD / "index.html", "text/html; charset=utf-8")
         if path == "/api/replays":
-            files = sorted(self.replays_dir.glob("*.json"))
-            return self._json([summarize(f) for f in files])
+            files = sorted(self.replays_dir.rglob("*.json"))
+            return self._json([summarize(f, self.replays_dir) for f in files])
         if path.startswith("/replays/"):
-            name = Path(path).name  # pas de traversée de répertoire
-            f = self.replays_dir / name
-            if f.suffix == ".json" and f.is_file():
+            f = resolve_replay(self.replays_dir, path[len("/replays/"):])
+            if f is not None:
                 return self._file(f, "application/json; charset=utf-8")
         self.send_error(404)
 
