@@ -32,7 +32,7 @@ COMBAT_RESOLVERS = {"heuristic": "heuristic", "tick": "engine", "combatnet": "ne
 
 def _training_table(log_path: Path, every: int = 1) -> str:
     rows = [json.loads(line) for line in log_path.read_text().splitlines() if line.strip()]
-    rows = [r for r in rows if r.get("type") != "bc"]  # warm-start BC : pas une itération PPO
+    rows = [r for r in rows if r.get("type") != "bc" and "lobby" in r]  # BC / éval de départ : pas une itération PPO
     if not rows:
         return ""
     out = ["| Iteration | 누적 에피소드 | 로비 (L/F/S/R) | 학습 로비 내 learner 평균 등수 | 평가 vs scripted (등수 / Top-4) |",

@@ -29,6 +29,7 @@ from ..agent.checkpoint import load_checkpoint, save_checkpoint
 from ..agent.collect import FrozenPool, play_games
 from ..agent.league import LeaguePool
 from ..agent.factory import ENCODER_TYPES, build_policy
+from ..agent.kl_ppo import KLSchedule, PolicyFreeze, critic_parameters, frozen_reference, reference_logprobs
 from ..agent.ppo import ppo_update
 from ..agent.reward import RewardConfig
 from ..agent.runner import EnvSpec
@@ -99,6 +100,17 @@ def _fmt_terms(terms: dict[str, float]) -> str:
     return " ".join(f"{k}={v:+.2f}" for k, v in sorted(terms.items()))
 
 
+def _evaluate(policy, env_spec, run, coll, device, seed: int) -> dict:
+    policy.eval()
+    ev = run_benchmark(policy, env_spec, int(run["eval_games"]), hero="policy",
+                       opponents="scripted", num_workers=int(coll["num_workers"]),
+                       num_envs=int(coll["num_envs"]), seed=seed, device=device)
+    h = ev["hero_stats"]
+    print(f"     EVAL vs 7 scripted ({ev['n_games']} parties) : place {h['mean_placement']:.2f} "
+          f"top4 {h['top4_rate']:.2f} win {h['win_rate']:.2f}", flush=True)
+    return {k2: h[k2] for k2 in ("mean_placement", "top4_rate", "win_rate")}
+
+
 def train(cfg: dict) -> dict:
     run = cfg["run"]
     device = resolve_device(run["device"])
@@ -148,6 +160,9 @@ def train(cfg: dict) -> dict:
                                   log=lambda r: print(f"BC {r}", flush=True))
         with (out / "train_log.jsonl").open("a", encoding="utf-8") as fh:
             fh.write(json.dumps({"type": "bc", "seconds": time.time() - t_bc, **bc_stats}) + "\n")
+        save_checkpoint(out / "policy_bc.pt", policy, env={"content": env_spec.content,
+                        "resolver": env_spec.resolver}, iteration=0, games_seen=0, train_config=cfg,
+                        metrics=bc_stats, encoder_type=enc_type, model_cfg=model_cfg(cfg))
     lg = cfg.get("league") or {}
     env_meta = {"content": env_spec.content, "resolver": env_spec.resolver}
     ck_meta = {"encoder_type": enc_type, "model_cfg": mcfg}
@@ -164,6 +179,11 @@ def train(cfg: dict) -> dict:
     else:
         pool = FrozenPool(int(cfg["lobby"]["frozen_pool_size"]))
     del probe
+    # transition BC -> PPO (agent/kl_ppo.py) : ancre KL = policy juste après BC (ou reprise)
+    kls = KLSchedule.from_dict(cfg.get("kl"))
+    ref_policy = frozen_reference(policy) if kls.enabled else None
+    critic_opt = (torch.optim.Adam(critic_parameters(policy), lr=kls.critic_warmup_lr, eps=1e-5)
+                  if kls.critic_warmup_iters > 0 else None)
 
     total, gpi = int(run["total_games"]), int(run["games_per_iter"])
     n_iters = max(1, -(-(total - games_seen) // gpi))
@@ -175,25 +195,65 @@ def train(cfg: dict) -> dict:
           f"device={device} workers={coll['num_workers']} envs={coll['num_envs']} "
           f"budget={total} parties ({n_iters} it × {gpi}) reward={reward_cfg.to_dict()}")
     t_start = time.time()
+    # éval à seed fixe (common random numbers) -> comparaisons entre itérations moins bruitées
+    fixed_eval = bool(run.get("eval_fixed_seed", False))
+    best = {"mean_placement": float("inf"), "iteration": None}
+
+    def _eval_seed(it: int) -> int:
+        return 900_000 if fixed_eval else 900_000 + it * 1000
+
+    def _maybe_best(ev: dict, it: int) -> None:
+        if run.get("save_best") and ev["mean_placement"] < best["mean_placement"]:
+            best.update(mean_placement=ev["mean_placement"], iteration=it)
+            save_checkpoint(out / "policy_best.pt", policy, optimizer=optimizer, env=env_meta,
+                            iteration=it, games_seen=games_seen, train_config=cfg,
+                            metrics={"eval_vs_scripted": ev}, **ck_meta)
+            print(f"     BEST -> policy_best.pt (it {it}, place {ev['mean_placement']:.2f})", flush=True)
+
+    if run.get("eval_at_start") and run["eval_every"]:
+        ev0 = _evaluate(policy, env_spec, run, coll, device, _eval_seed(it0))
+        rec0 = {"iteration": it0, "games_seen": games_seen, "phase": "start", "eval_vs_scripted": ev0}
+        with log_path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(rec0) + "\n")
+        _maybe_best(ev0, it0)
     try:
         for k in range(1, n_iters + 1):
             it = it0 + k
             progress = games_seen / max(1, total)
-            if pcfg.lr and cfg["ppo"].get("anneal_lr", True):
+            warm = k <= kls.critic_warmup_iters
+            if pcfg.lr and (cfg["ppo"].get("anneal_lr", True) or kls.lr_warmup > 0):
+                lr = pcfg.lr * (max(0.05, 1.0 - progress) if cfg["ppo"].get("anneal_lr", True) else 1.0)
+                # (c) warm-up du LR, compté à partir de la première itération PPO (après le critique)
+                ppo_p = max(0.0, (k - 1 - kls.critic_warmup_iters) * gpi / max(1, total))
                 for g in optimizer.param_groups:
-                    g["lr"] = pcfg.lr * max(0.05, 1.0 - progress)
+                    g["lr"] = lr * kls.lr_scale(ppo_p)
+            beta = kls.beta(progress) if ref_policy is not None else 0.0
             lobby = lobby_at(cfg, progress)
             t0 = time.time()
             policy.eval()
             batch, st = play_games(vec, policy, gpi, lambda _i, lb=lobby: lb, device=device,
                                    seed=pcfg.seed * 1_000_003 + games_seen, frozen_pool=pool,
-                                   gamma=pcfg.gamma, lam=pcfg.gae_lambda)
+                                   gamma=pcfg.gamma, lam=1.0 if warm else pcfg.gae_lambda)
             t_col = time.time() - t0
             if isinstance(pool, LeaguePool):
                 pool.record(st.episodes)
             policy.train()
             t1 = time.time()
-            metrics = ppo_update(policy, optimizer, batch, pcfg) if len(batch) else {}
+            metrics: dict = {}
+            if len(batch) and warm:
+                # (a) warm-up du critique : retours Monte-Carlo, policy gelée
+                with PolicyFreeze(policy):
+                    metrics = ppo_update(policy, critic_opt, batch, pcfg, critic_only=True)
+            elif len(batch):
+                ref_logp = None
+                if beta > 0:
+                    obs_t = {kk: torch.as_tensor(v, device=device) for kk, v in batch.obs.items()}
+                    ref_logp = reference_logprobs(ref_policy, obs_t,
+                                                  torch.as_tensor(batch.masks, device=device))
+                metrics = ppo_update(policy, optimizer, batch, pcfg, ref_logp=ref_logp, kl_coef=beta)
+            metrics["phase"] = "critic_warmup" if warm else "ppo"
+            metrics["kl_beta"] = beta if not warm else 0.0
+            metrics["lr"] = optimizer.param_groups[0]["lr"] if not warm else 0.0
             t_upd = time.time() - t1
             games_seen += st.n_games
             rec = {
@@ -215,7 +275,9 @@ def train(cfg: dict) -> dict:
                   f"top4 {rec['learner_top4']:.2f} | ret {st.mean_learner_return:+.2f} "
                   f"[{_fmt_terms(st.reward_terms)}] | trans {len(batch)} | "
                   f"{rec['games_per_s']:.2f} g/s upd {t_upd:.1f}s | "
-                  f"H {metrics.get('entropy', 0):.2f} kl {metrics.get('approx_kl', 0):.3f}", flush=True)
+                  f"H {metrics.get('entropy', 0):.2f} kl {metrics.get('approx_kl', 0):.3f} "
+                  f"klref {metrics.get('kl_ref', 0):.3f} β {metrics['kl_beta']:.3f} [{metrics['phase']}]",
+                  flush=True)
 
             snap_every = int(cfg["lobby"]["frozen_snapshot_every"])
             if snap_every and it % snap_every == 0:
@@ -230,15 +292,8 @@ def train(cfg: dict) -> dict:
                 else:
                     pool.add(policy)
             if run["eval_every"] and (it % int(run["eval_every"]) == 0 or k == n_iters):
-                policy.eval()
-                ev = run_benchmark(policy, env_spec, int(run["eval_games"]), hero="policy",
-                                   opponents="scripted", num_workers=int(coll["num_workers"]),
-                                   num_envs=int(coll["num_envs"]), seed=900_000 + it * 1000,
-                                   device=device)
-                h = ev["hero_stats"]
-                rec["eval_vs_scripted"] = {k2: h[k2] for k2 in ("mean_placement", "top4_rate", "win_rate")}
-                print(f"     EVAL vs 7 scripted ({ev['n_games']} parties) : place {h['mean_placement']:.2f} "
-                      f"top4 {h['top4_rate']:.2f} win {h['win_rate']:.2f}", flush=True)
+                rec["eval_vs_scripted"] = _evaluate(policy, env_spec, run, coll, device, _eval_seed(it))
+                _maybe_best(rec["eval_vs_scripted"], it)
             history.append(rec)
             with log_path.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(rec) + "\n")
@@ -255,7 +310,9 @@ def train(cfg: dict) -> dict:
                             iteration=it0 + n_iters, games_seen=games_seen, train_config=cfg,
                             metrics=history[-1] if history else {}, **ck_meta)
     print(f"terminé en {time.time() - t_start:.0f}s — {games_seen} parties — checkpoint {final}")
-    return {"history": history, "checkpoint": str(final), "games_seen": games_seen}
+    if best["iteration"] is not None:
+        print(f"meilleur checkpoint : it {best['iteration']} (place {best['mean_placement']:.2f})")
+    return {"history": history, "checkpoint": str(final), "games_seen": games_seen, "best": best}
 
 
 def main() -> None:

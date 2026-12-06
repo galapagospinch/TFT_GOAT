@@ -12,6 +12,7 @@ from pathlib import Path
 import yaml
 
 from .config import PPOConfig
+from .kl_ppo import KL_DEFAULTS, KLSchedule
 from .reward import RewardConfig
 from .runner import LobbySpec
 
@@ -27,6 +28,9 @@ DEFAULTS: dict = {
         "eval_every": 10,  # en itérations (0 = jamais en cours de run)
         "eval_games": 40,
         "resume": None,
+        "eval_at_start": False,  # éval juste après BC (= point de départ de la courbe PPO)
+        "eval_fixed_seed": False,  # mêmes seeds à chaque éval (comparaison inter-itérations)
+        "save_best": False,  # garde policy_best.pt = meilleure éval vs scripted
         # poids de départ SANS reprendre compteurs/optimiseur (fine-tuning self-play depuis un
         # checkpoint existant ; le budget total_games repart de 0)
         "init_from": None,
@@ -58,6 +62,8 @@ DEFAULTS: dict = {
                "recent_prob": 0.25, "init_pool": [], "save_snapshots": True},
     # warm-start par clonage du bot scripté avant PPO (0 partie = désactivé ; ignoré en reprise)
     "bc": {"games": 0, "epochs": 4, "lr": 1.0e-3},
+    # transition BC -> PPO : warm-up critique + pénalité KL vers la policy BC (agent/kl_ppo.py)
+    "kl": dict(KL_DEFAULTS),
 }
 
 
@@ -100,6 +106,7 @@ def load_config(path: str | Path | None = None, sets: list[str] | None = None) -
 
 def validate(cfg: dict) -> None:
     RewardConfig.from_dict(cfg["reward"])  # lève si terme inconnu
+    KLSchedule.from_dict(cfg.get("kl"))  # lève si clé inconnue
     cur = cfg["lobby"]["curriculum"]
     if not cur:
         raise ValueError("lobby.curriculum vide")
