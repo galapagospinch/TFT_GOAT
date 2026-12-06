@@ -38,7 +38,7 @@ class EnvSpec:
     """Recette picklable de construction de l'env (pour les workers)."""
 
     content: str = "synthetic"  # "synthetic" | "real"
-    resolver: str = "default"  # "default" | "heuristic" | "neural"
+    resolver: str = "default"  # "default" | "heuristic" | "neural" (=combatnet) | "engine" (=tick)
     surrogate: str = "runs/surrogate/combatnet.pt"
     fast: bool = False  # True = FastTftEnv (fast_env/) : mêmes sorties bit-à-bit, plus rapide
 
@@ -53,7 +53,7 @@ class EnvSpec:
             env = FastTftEnv(set_content=content)
         else:
             env = TftEnv(set_content=content)
-        if self.resolver == "neural":
+        if self.resolver in ("neural", "combatnet"):
             if self.content != "real":
                 raise ValueError("le surrogate neural exige content=real")
             import torch
@@ -66,6 +66,11 @@ class EnvSpec:
             net = CombatNet(ck["n_champ"], ck["n_trait"])
             net.load_state_dict(ck["state_dict"])
             env.resolver = NeuralResolver(net, env.encoder, "cpu")
+        elif self.resolver in ("engine", "tick"):
+            # vrai moteur tick-by-tick (vérité terrain combat) — ~1-2 ordres de grandeur plus lent
+            from ..engine.resolver import EngineResolver
+
+            env.resolver = EngineResolver()
         elif self.resolver == "heuristic" and self.content == "real":
             from ..data.datatft import load_meta_stats
             from ..env.combat import HeuristicResolver
