@@ -64,7 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="simule avec FastTftEnv (fast_env/, bit-exact) (= env.fast)")
     # compat avec l'ancien CLI
     p.add_argument("--content", choices=["synthetic", "real"], default=None)
-    p.add_argument("--resolver", choices=["default", "heuristic", "neural"], default=None)
+    p.add_argument("--resolver", choices=["default", "heuristic", "neural", "combatnet", "engine", "tick"], default=None)
     p.add_argument("--surrogate", default=None)
     p.add_argument("--iterations", type=int, default=None, help="(compat) = total_games / games_per_iter")
     p.add_argument("--rollout-steps", type=int, default=None, help="(compat, ignoré)")

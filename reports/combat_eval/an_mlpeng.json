@@ -1,0 +1,444 @@
+{
+ "n_combats": 39237,
+ "n_nonempty": 39237,
+ "agreement_heur_vs_engine": 0.5649514488875296,
+ "brier_heur": 0.24476343044084253,
+ "calibration": [
+  {
+   "p_bin": "0.0-0.1",
+   "n": 0,
+   "engine_win": null
+  },
+  {
+   "p_bin": "0.1-0.2",
+   "n": 21,
+   "engine_win": 0.38095238095238093
+  },
+  {
+   "p_bin": "0.2-0.3",
+   "n": 1038,
+   "engine_win": 0.34296724470134876
+  },
+  {
+   "p_bin": "0.3-0.4",
+   "n": 5565,
+   "engine_win": 0.39568733153638813
+  },
+  {
+   "p_bin": "0.4-0.5",
+   "n": 12948,
+   "engine_win": 0.45868087735557617
+  },
+  {
+   "p_bin": "0.5-0.6",
+   "n": 13116,
+   "engine_win": 0.5404086611771882
+  },
+  {
+   "p_bin": "0.6-0.7",
+   "n": 5531,
+   "engine_win": 0.6035075031639848
+  },
+  {
+   "p_bin": "0.7-0.8",
+   "n": 1003,
+   "engine_win": 0.6620139581256231
+  },
+  {
+   "p_bin": "0.8-0.9",
+   "n": 15,
+   "engine_win": 0.7333333333333333
+  },
+  {
+   "p_bin": "0.9-1.0",
+   "n": 0,
+   "engine_win": null
+  }
+ ],
+ "hero": {
+  "kind": "learner",
+  "n_combats": 10146,
+  "engine_winrate": 0.540508574807806,
+  "heur_expected_winrate": 0.5793091885769396,
+  "gap": -0.038800613769133574
+ },
+ "hero_by_stage": {
+  "2": {
+   "n": 2500,
+   "engine": 0.5644,
+   "heur": 0.5538425210915031
+  },
+  "3": {
+   "n": 2500,
+   "engine": 0.5624,
+   "heur": 0.584560160004829
+  },
+  "4": {
+   "n": 2476,
+   "engine": 0.5125201938610663,
+   "heur": 0.5885804660262051
+  },
+  "5": {
+   "n": 1762,
+   "engine": 0.5238365493757094,
+   "heur": 0.5921761729251269
+  },
+  "6": {
+   "n": 830,
+   "engine": 0.5240963855421686,
+   "heur": 0.584427476819625
+  },
+  "7": {
+   "n": 78,
+   "engine": 0.5128205128205128,
+   "heur": 0.5878188234045193
+  }
+ },
+ "hero_champion_residuals": [
+  {
+   "champion": "Aurora",
+   "cost": 3,
+   "n": 683,
+   "residual": -0.25421290999162166
+  },
+  {
+   "champion": "Riven",
+   "cost": 4,
+   "n": 289,
+   "residual": -0.22647387031441224
+  },
+  {
+   "champion": "Miss Fortune",
+   "cost": 3,
+   "n": 917,
+   "residual": -0.22358847048436195
+  },
+  {
+   "champion": "Master Yi",
+   "cost": 4,
+   "n": 250,
+   "residual": -0.2051013878329627
+  },
+  {
+   "champion": "Viktor",
+   "cost": 3,
+   "n": 626,
+   "residual": -0.1643234214166751
+  },
+  {
+   "champion": "Kindred",
+   "cost": 4,
+   "n": 322,
+   "residual": -0.1576094335300598
+  },
+  {
+   "champion": "Blitzcrank",
+   "cost": 5,
+   "n": 161,
+   "residual": -0.15128736234413265
+  },
+  {
+   "champion": "Xayah",
+   "cost": 4,
+   "n": 158,
+   "residual": -0.14059078009734854
+  },
+  {
+   "champion": "Tahm Kench",
+   "cost": 4,
+   "n": 283,
+   "residual": -0.14002173966587908
+  },
+  {
+   "champion": "Lulu",
+   "cost": 3,
+   "n": 305,
+   "residual": -0.12837469880575014
+  },
+  {
+   "champion": "Kai'Sa",
+   "cost": 3,
+   "n": 1278,
+   "residual": -0.12317890165105698
+  },
+  {
+   "champion": "Maokai",
+   "cost": 3,
+   "n": 841,
+   "residual": -0.11853053426312475
+  },
+  {
+   "champion": "Morgana",
+   "cost": 4,
+   "n": 371,
+   "residual": -0.1131301118011425
+  },
+  {
+   "champion": "Samira",
+   "cost": 3,
+   "n": 824,
+   "residual": -0.11009068279881427
+  },
+  {
+   "champion": "Milio",
+   "cost": 2,
+   "n": 755,
+   "residual": -0.10919159799247118
+  },
+  {
+   "champion": "Urgot",
+   "cost": 3,
+   "n": 698,
+   "residual": -0.10831309766036414
+  },
+  {
+   "champion": "Nami",
+   "cost": 4,
+   "n": 226,
+   "residual": -0.09613674460344997
+  },
+  {
+   "champion": "Jinx",
+   "cost": 2,
+   "n": 968,
+   "residual": -0.09578341418024436
+  },
+  {
+   "champion": "Akali",
+   "cost": 2,
+   "n": 1396,
+   "residual": -0.09199481296867935
+  },
+  {
+   "champion": "Fizz",
+   "cost": 3,
+   "n": 970,
+   "residual": -0.08959967320991466
+  },
+  {
+   "champion": "Corki",
+   "cost": 4,
+   "n": 165,
+   "residual": -0.08894923927697197
+  },
+  {
+   "champion": "Rammus",
+   "cost": 4,
+   "n": 240,
+   "residual": -0.08789754312401249
+  },
+  {
+   "champion": "Bel'Veth",
+   "cost": 2,
+   "n": 1145,
+   "residual": -0.08095526581519301
+  },
+  {
+   "champion": "Karma",
+   "cost": 4,
+   "n": 329,
+   "residual": -0.07997704234644375
+  },
+  {
+   "champion": "Pyke",
+   "cost": 2,
+   "n": 1075,
+   "residual": -0.07653261140793098
+  },
+  {
+   "champion": "Zoe",
+   "cost": 2,
+   "n": 1185,
+   "residual": -0.07323443404559773
+  },
+  {
+   "champion": "Ornn",
+   "cost": 3,
+   "n": 967,
+   "residual": -0.07227190074779449
+  },
+  {
+   "champion": "Teemo",
+   "cost": 1,
+   "n": 1852,
+   "residual": -0.07039304216911146
+  },
+  {
+   "champion": "Gwen",
+   "cost": 2,
+   "n": 1635,
+   "residual": -0.06683403053952414
+  },
+  {
+   "champion": "Caitlyn",
+   "cost": 1,
+   "n": 1897,
+   "residual": -0.063013749636593
+  },
+  {
+   "champion": "Illaoi",
+   "cost": 3,
+   "n": 1087,
+   "residual": -0.05462175551056632
+  },
+  {
+   "champion": "Rhaast",
+   "cost": 3,
+   "n": 878,
+   "residual": -0.05405651099459418
+  },
+  {
+   "champion": "Meepsie",
+   "cost": 2,
+   "n": 1131,
+   "residual": -0.053495337933057156
+  },
+  {
+   "champion": "Diana",
+   "cost": 3,
+   "n": 1170,
+   "residual": -0.04951791386337015
+  },
+  {
+   "champion": "Gnar",
+   "cost": 2,
+   "n": 1361,
+   "residual": -0.04344707361416672
+  },
+  {
+   "champion": "The Mighty Mech",
+   "cost": 4,
+   "n": 300,
+   "residual": -0.03696785780266774
+  },
+  {
+   "champion": "Ezreal",
+   "cost": 1,
+   "n": 2325,
+   "residual": -0.03671590241798814
+  },
+  {
+   "champion": "Cho'Gath",
+   "cost": 1,
+   "n": 2942,
+   "residual": -0.02748285563756117
+  },
+  {
+   "champion": "Nasus",
+   "cost": 1,
+   "n": 2260,
+   "residual": -0.0174760816751013
+  },
+  {
+   "champion": "Briar",
+   "cost": 1,
+   "n": 2261,
+   "residual": -0.01508622027011257
+  },
+  {
+   "champion": "Veigar",
+   "cost": 1,
+   "n": 1938,
+   "residual": -0.013455118144537842
+  },
+  {
+   "champion": "Nunu & Willump",
+   "cost": 4,
+   "n": 309,
+   "residual": -0.012489855489311977
+  },
+  {
+   "champion": "Mordekaiser",
+   "cost": 2,
+   "n": 2591,
+   "residual": -0.010194439509335476
+  },
+  {
+   "champion": "Lissandra",
+   "cost": 1,
+   "n": 2666,
+   "residual": -0.00974825788153612
+  },
+  {
+   "champion": "Talon",
+   "cost": 1,
+   "n": 2151,
+   "residual": -0.008062831647297448
+  },
+  {
+   "champion": "Pantheon",
+   "cost": 2,
+   "n": 2039,
+   "residual": -0.00757774362123355
+  },
+  {
+   "champion": "Twisted Fate",
+   "cost": 1,
+   "n": 1915,
+   "residual": -0.00617654920309366
+  },
+  {
+   "champion": "Mini Black Hole",
+   "cost": 1,
+   "n": 2076,
+   "residual": -0.0018257738773692475
+  },
+  {
+   "champion": "Shen",
+   "cost": 5,
+   "n": 189,
+   "residual": 0.0010552282641685734
+  },
+  {
+   "champion": "Rek'Sai",
+   "cost": 1,
+   "n": 3583,
+   "residual": 0.002521752568383853
+  },
+  {
+   "champion": "Leona",
+   "cost": 1,
+   "n": 1622,
+   "residual": 0.007509799707127857
+  },
+  {
+   "champion": "Aatrox",
+   "cost": 1,
+   "n": 1346,
+   "residual": 0.014872676255955211
+  },
+  {
+   "champion": "Poppy",
+   "cost": 1,
+   "n": 1085,
+   "residual": 0.02520735377805818
+  },
+  {
+   "champion": "Gragas",
+   "cost": 2,
+   "n": 1439,
+   "residual": 0.029622790154596013
+  },
+  {
+   "champion": "Jax",
+   "cost": 2,
+   "n": 784,
+   "residual": 0.07606158258457113
+  },
+  {
+   "champion": "Jhin",
+   "cost": 5,
+   "n": 280,
+   "residual": 0.13866692566659186
+  }
+ ],
+ "hero_board": {
+  "mean_units": 6.767494579144491,
+  "mean_units_opp": 6.640055194165188,
+  "fill_ratio_units_over_level": 0.9931476240538926,
+  "mean_items": 2.3685196136408435,
+  "mean_items_opp": 2.692588212103292,
+  "mean_star": 1.033391296593544,
+  "mean_star_opp": 1.177913064496447
+ }
+}
