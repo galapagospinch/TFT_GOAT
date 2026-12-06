@@ -110,6 +110,16 @@ class FastTftEnv(TftEnv):
         return self._observe(self.agents)
 
     def step(self, actions: dict[str, int]):
+        acting, rewards, terminations, truncations = self.step_core(actions)
+        obs, infos = self._observe(acting)
+        return obs, rewards, terminations, truncations, infos
+
+    def step_core(self, actions: dict[str, int]):
+        """Miroir de `TftEnv.step_core` (logique de jeu SANS encodage des observations).
+
+        Utilisé par `tft_goat.agent.runner.GameRunner` (collecte PPO) quand `EnvSpec.fast=True` :
+        les obs ne sont encodées qu'à la demande pour les sièges réseau ayant une vraie décision.
+        """
         state = self._state
         acting = list(self.agents)
         rewards = {a: 0.0 for a in acting}
@@ -161,6 +171,5 @@ class FastTftEnv(TftEnv):
                 terminations[a] = True
                 self._done.add(a)
 
-        obs, infos = self._observe(acting)
         self.agents = [a for a in acting if not terminations[a] and not truncations[a]]
-        return obs, rewards, terminations, truncations, infos
+        return acting, rewards, terminations, truncations
