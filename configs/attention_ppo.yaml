@@ -1,0 +1,55 @@
+# PPO + encodeur à attention (Entity/Token Transformer) contre les bots scriptés.
+# Usage : .venv/bin/python -m tft_goat.scripts.train_vs_bots --config configs/attention_ppo.yaml
+# `--encoder-type mlp` réutilise exactement le même pipeline avec l'ancien MLP (comparaison).
+encoder_type: attention
+content: synthetic        # synthetic (data/sample.py) | real (exige le snapshot CDragon)
+
+model:
+  # attention
+  d_model: 64
+  n_heads: 4
+  n_layers: 2
+  ff_mult: 2
+  dropout: 0.0
+  use_champion_tables: true   # traits multi-hot + coût par champion (data statique du set)
+  # mlp (utilisé si encoder_type: mlp)
+  embed_dim: 16
+  hidden_dim: 256
+
+ppo:
+  lr: 3.0e-4          # R8 (après BC) ; R6/R7 = 1e-4 apprenaient plus lentement
+  lr_anneal: true
+  gamma: 0.997
+  gae_lambda: 0.95
+  clip_coef: 0.2
+  value_coef: 0.5
+  entropy_coef: 0.03   # R7/R8 : 0.01 laisse la policy BC trop déterministe (H≈0.2)
+  max_grad_norm: 0.5
+  update_epochs: 4
+  minibatch_size: 512
+
+reward:
+  placement: 1.0      # (4.5 - placement) / 3.5, terminal
+  top4_bonus: 0.0
+  first_bonus: 0.0
+  hp_delta: 0.0       # shaping : variation de PV / 100 à chaque combat
+
+opponents:            # mélange (par siège) des bots adverses à l'entraînement
+  scripted: 1.0
+  random: 0.0
+
+train:
+  total_episodes: 3072    # trajectoires de l'agent (1 par siège contrôlé et par partie)
+  episodes_per_iter: 32
+  agent_seats: 1
+  n_envs: 16
+  eval_every: 8           # itérations
+  eval_games: 32          # éval greedy vs 7 bots scriptés (rotation de siège)
+  seed: 0
+  torch_threads: 1
+  out: runs/attention_ppo
+
+bc:                     # warm-start par clonage du bot scripté (0 = désactivé)
+  games: 100            # ~110k décisions ; sans BC (R1–R5) le PPO est instable entre seeds
+  epochs: 6
+  lr: 1.0e-3

@@ -1,0 +1,282 @@
+{
+  "config": {
+    "iterations": 20,
+    "rollout_steps": 20000,
+    "workers": 4,
+    "n_envs": 8,
+    "hidden": 128,
+    "eval_episodes": 320,
+    "replays": 6,
+    "out": "runs/fast_ppo",
+    "replay_dir": "replays"
+  },
+  "train": [
+    {
+      "it": 1,
+      "transitions": 74601,
+      "games": 8,
+      "mean_game_len": 1316.1,
+      "collect_s": 8.1,
+      "update_s": 7.16,
+      "collect_transitions_per_s": 9214.4,
+      "policy_loss": -0.0026,
+      "value_loss": 0.0032,
+      "entropy": 1.1685
+    },
+    {
+      "it": 2,
+      "transitions": 62977,
+      "games": 8,
+      "mean_game_len": 1100.1,
+      "collect_s": 7.24,
+      "update_s": 6.83,
+      "collect_transitions_per_s": 8703.2,
+      "policy_loss": -0.0023,
+      "value_loss": 0.0031,
+      "entropy": 1.106
+    },
+    {
+      "it": 3,
+      "transitions": 59132,
+      "games": 8,
+      "mean_game_len": 1024.0,
+      "collect_s": 7.7,
+      "update_s": 5.85,
+      "collect_transitions_per_s": 7675.0,
+      "policy_loss": -0.0021,
+      "value_loss": 0.0029,
+      "entropy": 1.0656
+    },
+    {
+      "it": 4,
+      "transitions": 52809,
+      "games": 8,
+      "mean_game_len": 909.8,
+      "collect_s": 6.02,
+      "update_s": 5.46,
+      "collect_transitions_per_s": 8775.8,
+      "policy_loss": -0.0017,
+      "value_loss": 0.0028,
+      "entropy": 1.0334
+    },
+    {
+      "it": 5,
+      "transitions": 54836,
+      "games": 8,
+      "mean_game_len": 927.9,
+      "collect_s": 5.9,
+      "update_s": 5.22,
+      "collect_transitions_per_s": 9286.8,
+      "policy_loss": -0.0023,
+      "value_loss": 0.0023,
+      "entropy": 1.0388
+    },
+    {
+      "it": 6,
+      "transitions": 57349,
+      "games": 8,
+      "mean_game_len": 954.4,
+      "collect_s": 6.48,
+      "update_s": 5.06,
+      "collect_transitions_per_s": 8844.3,
+      "policy_loss": 0.0,
+      "value_loss": 0.0024,
+      "entropy": 1.035
+    },
+    {
+      "it": 7,
+      "transitions": 57733,
+      "games": 8,
+      "mean_game_len": 974.0,
+      "collect_s": 6.33,
+      "update_s": 6.64,
+      "collect_transitions_per_s": 9121.5,
+      "policy_loss": -0.0031,
+      "value_loss": 0.0021,
+      "entropy": 1.0549
+    },
+    {
+      "it": 8,
+      "transitions": 55702,
+      "games": 8,
+      "mean_game_len": 939.9,
+      "collect_s": 6.29,
+      "update_s": 4.98,
+      "collect_transitions_per_s": 8861.2,
+      "policy_loss": -0.0037,
+      "value_loss": 0.0022,
+      "entropy": 1.082
+    },
+    {
+      "it": 9,
+      "transitions": 51856,
+      "games": 8,
+      "mean_game_len": 861.6,
+      "collect_s": 5.11,
+      "update_s": 5.23,
+      "collect_transitions_per_s": 10152.6,
+      "policy_loss": -0.0031,
+      "value_loss": 0.0027,
+      "entropy": 1.0226
+    },
+    {
+      "it": 10,
+      "transitions": 53652,
+      "games": 8,
+      "mean_game_len": 902.8,
+      "collect_s": 5.44,
+      "update_s": 4.61,
+      "collect_transitions_per_s": 9855.6,
+      "policy_loss": -0.0028,
+      "value_loss": 0.0023,
+      "entropy": 1.0627
+    },
+    {
+      "it": 11,
+      "transitions": 56227,
+      "games": 8,
+      "mean_game_len": 938.6,
+      "collect_s": 6.73,
+      "update_s": 7.13,
+      "collect_transitions_per_s": 8348.5,
+      "policy_loss": -0.0033,
+      "value_loss": 0.0023,
+      "entropy": 1.0876
+    },
+    {
+      "it": 12,
+      "transitions": 58872,
+      "games": 8,
+      "mean_game_len": 987.0,
+      "collect_s": 6.37,
+      "update_s": 4.75,
+      "collect_transitions_per_s": 9240.2,
+      "policy_loss": -0.0038,
+      "value_loss": 0.0023,
+      "entropy": 1.0432
+    },
+    {
+      "it": 13,
+      "transitions": 65478,
+      "games": 8,
+      "mean_game_len": 1095.9,
+      "collect_s": 7.46,
+      "update_s": 6.67,
+      "collect_transitions_per_s": 8781.8,
+      "policy_loss": -0.0036,
+      "value_loss": 0.0021,
+      "entropy": 1.0494
+    },
+    {
+      "it": 14,
+      "transitions": 68857,
+      "games": 8,
+      "mean_game_len": 1138.6,
+      "collect_s": 8.44,
+      "update_s": 7.77,
+      "collect_transitions_per_s": 8163.1,
+      "policy_loss": -0.0035,
+      "value_loss": 0.0021,
+      "entropy": 1.0458
+    },
+    {
+      "it": 15,
+      "transitions": 69538,
+      "games": 8,
+      "mean_game_len": 1154.6,
+      "collect_s": 7.89,
+      "update_s": 7.68,
+      "collect_transitions_per_s": 8813.3,
+      "policy_loss": -0.0032,
+      "value_loss": 0.0021,
+      "entropy": 1.0925
+    },
+    {
+      "it": 16,
+      "transitions": 67540,
+      "games": 8,
+      "mean_game_len": 1113.2,
+      "collect_s": 6.39,
+      "update_s": 6.95,
+      "collect_transitions_per_s": 10574.5,
+      "policy_loss": -0.0034,
+      "value_loss": 0.0021,
+      "entropy": 1.0899
+    },
+    {
+      "it": 17,
+      "transitions": 58157,
+      "games": 8,
+      "mean_game_len": 940.6,
+      "collect_s": 6.24,
+      "update_s": 5.46,
+      "collect_transitions_per_s": 9317.8,
+      "policy_loss": -0.0027,
+      "value_loss": 0.0029,
+      "entropy": 1.0416
+    },
+    {
+      "it": 18,
+      "transitions": 59093,
+      "games": 8,
+      "mean_game_len": 990.4,
+      "collect_s": 6.39,
+      "update_s": 6.78,
+      "collect_transitions_per_s": 9241.4,
+      "policy_loss": -0.0036,
+      "value_loss": 0.0028,
+      "entropy": 1.0336
+    },
+    {
+      "it": 19,
+      "transitions": 63176,
+      "games": 8,
+      "mean_game_len": 1035.8,
+      "collect_s": 6.87,
+      "update_s": 5.58,
+      "collect_transitions_per_s": 9201.1,
+      "policy_loss": -0.0036,
+      "value_loss": 0.0026,
+      "entropy": 1.0399
+    },
+    {
+      "it": 20,
+      "transitions": 64218,
+      "games": 8,
+      "mean_game_len": 1064.5,
+      "collect_s": 7.02,
+      "update_s": 7.13,
+      "collect_transitions_per_s": 9143.2,
+      "policy_loss": -0.0047,
+      "value_loss": 0.0021,
+      "entropy": 0.9924
+    }
+  ],
+  "train_seconds": 257.4,
+  "eval_ppo_vs_scripted": {
+    "ppo_seat0": {
+      "n": 320,
+      "mean_placement": 6.369,
+      "win_rate": 0.034,
+      "top4_rate": 0.175
+    },
+    "scripted_seats": {
+      "n": 2240,
+      "mean_placement": 4.233,
+      "win_rate": 0.138,
+      "top4_rate": 0.546
+    },
+    "seconds": 13.3,
+    "episodes_per_s": 24.06,
+    "sps": 8464.2,
+    "workers": 4
+  },
+  "replays": [
+    "replays/ppo_vs_scripted_seed100000.json",
+    "replays/ppo_vs_scripted_seed100001.json",
+    "replays/ppo_vs_scripted_seed100002.json",
+    "replays/ppo_vs_scripted_seed100003.json",
+    "replays/scripted_x8_seed200000.json",
+    "replays/scripted_x8_seed200001.json"
+  ]
+}

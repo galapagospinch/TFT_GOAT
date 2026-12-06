@@ -10,7 +10,9 @@ from tft_goat.env.traits import active_traits, trait_counts
 # Stargazer est EXCLU : trait spécial à breakpoints variables par "constellation"
 # (ex: Boar=3/4/5/6), le trait de base agrège (3,5,7,8,9,10) — voir test dédié.
 SET17_TRAIT_BREAKPOINTS = {
-    "Anima": (3, 6),
+    # Anima : (3, 6) au 2026-06-08 ; (3, 5) dans le snapshot CDragon /latest/ committé le
+    # 2026-12-06 (bbb66b4, patch postérieur à 17.4 — Briar ajoutée au trait).
+    "Anima": (3, 5),
     "Arbiter": (2, 3),
     "Bastion": (2, 4, 6),
     "Brawler": (2, 4, 6),

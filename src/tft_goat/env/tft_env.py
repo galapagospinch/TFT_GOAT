@@ -80,6 +80,21 @@ class TftEnv(ParallelEnv):
 
     # --- step --------------------------------------------------------------
     def step(self, actions: dict[str, int]):
+        acting, rewards, terminations, truncations = self.step_core(actions)
+        state = self._state
+        # 3) observations (sur les agents du debut de step) ; step_core a deja retire les termines
+        obs = {a: self.encoder.encode(state, a) for a in acting}
+        infos = {a: {"action_mask": self.encoder.action_mask(state, a)} for a in acting}
+        return obs, rewards, terminations, truncations, infos
+
+    def step_core(self, actions: dict[str, int]):
+        """Applique un step SANS encoder les observations (chemin rapide de la collecte PPO).
+
+        Retourne (agents_actifs_au_debut_du_step, rewards, terminations, truncations) et met a
+        jour `self.agents`. `step()` = `step_core()` + encodage obs/masques de tous les agents :
+        la logique de jeu est donc single-sourcee ici. Les observations a la demande s'obtiennent
+        via `self.encoder.encode(self._state, agent)` / `self.encoder.action_mask(...)`.
+        """
         state = self._state
         acting = list(self.agents)
         rewards = {a: 0.0 for a in acting}
@@ -128,11 +143,8 @@ class TftEnv(ParallelEnv):
                 terminations[a] = True
                 self._done.add(a)
 
-        # 3) observations (sur les agents du debut de step) puis retrait des termines
-        obs = {a: self.encoder.encode(state, a) for a in acting}
-        infos = {a: {"action_mask": self.encoder.action_mask(state, a)} for a in acting}
         self.agents = [a for a in acting if not terminations[a] and not truncations[a]]
-        return obs, rewards, terminations, truncations, infos
+        return acting, rewards, terminations, truncations
 
     def _truncate_by_hp(self, state: GameState) -> bool:
         """Fin forcee : classe les vivants restants par PV decroissants.

@@ -3,6 +3,25 @@
 Toutes les évolutions notables du projet. Format inspiré de
 [Keep a Changelog](https://keepachangelog.com/) ; versions `MAJOR.MINOR.PATCH.MICRO`.
 
+## [Unreleased] - feat/ppo-training-benchmark
+
+### Added
+- **PPO qui bat le bot scripté (contenu synthétique)** : lobbies mixtes learner / frozen
+  (self-play figé) / scripted / random avec curriculum, reward shaping dense configurable
+  (`configs/ppo_train.yaml`), collecte multiprocess (`agent/runner.py`, `agent/vec.py`),
+  checkpoints autoportants + reprise, CLI `--device/--batch-size/--num-workers/--checkpoint-every`.
+- **Benchmark** `tft_goat.scripts.evaluate` → `reports/benchmark_report.{md,json}` (place
+  moyenne, Top-4, 1er, survie, or/niveau/rerolls par stage, baselines, comparaison d'expériences).
+- `docs/DIAGNOSIS.md`, `tests/test_goat_smoke.py`.
+
+### Fixed
+- EQUIP était légal pour une paire de composants sans recette : le bot scripté bouclait 50
+  steps par round sur le contenu synthétique (bot quasi inopérant, sim ~10× plus lente).
+
+### Changed
+- `TftEnv.step()` = `step_core()` + encodage (interface PettingZoo inchangée) ; la collecte
+  n'encode que les sièges qui décident.
+
 ## [0.5.1.0] - 2026-06-11
 
 ### Added

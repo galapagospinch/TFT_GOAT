@@ -20,6 +20,7 @@ class PPOConfig:
     max_grad_norm: float = 0.5
     update_epochs: int = 4
     minibatch_size: int = 512
+    target_kl: float | None = None  # early-stop des epochs si KL approx moyen dépassé
 
     # reseau
     embed_dim: int = 16

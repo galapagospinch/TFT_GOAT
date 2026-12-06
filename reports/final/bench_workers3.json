@@ -1,0 +1,42 @@
+[
+  {
+    "content": "real",
+    "fast": false,
+    "encoder": "mlp",
+    "num_workers": 3,
+    "games": 96,
+    "seconds": 12.81,
+    "games_per_s": 7.495,
+    "transitions": 72621
+  },
+  {
+    "content": "real",
+    "fast": true,
+    "encoder": "mlp",
+    "num_workers": 3,
+    "games": 96,
+    "seconds": 13.28,
+    "games_per_s": 7.228,
+    "transitions": 72621
+  },
+  {
+    "content": "real",
+    "fast": false,
+    "encoder": "attention",
+    "num_workers": 3,
+    "games": 96,
+    "seconds": 41.32,
+    "games_per_s": 2.323,
+    "transitions": 73160
+  },
+  {
+    "content": "real",
+    "fast": true,
+    "encoder": "attention",
+    "num_workers": 3,
+    "games": 96,
+    "seconds": 40.62,
+    "games_per_s": 2.363,
+    "transitions": 73160
+  }
+]
