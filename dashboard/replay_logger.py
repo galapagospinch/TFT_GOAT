@@ -13,6 +13,13 @@ Branchement (aucun effet sur la simulation — vérifié par tests/test_fast_env
     replay = rec.finish()   # dict JSON-sérialisable ; save_replay(replay, "replays/x.json")
 
 Nécessite un `FastTftEnv` (hooks on_pre_combat / on_round_start).
+
+XAI (optionnel, rétro-compatible — le schéma reste `tft_goat.replay/1`) : si un siège est joué
+par `tft_goat.agent.xai.XaiPolicySeat`, chaque décision de ce siège (PASS compris) ajoute une
+entrée à `rounds[i].players[pid].xai` : action choisie + rang/probabilité, top-5 actions légales
+(probabilités de la politique, libellées dans l'état courant), V(s) du critique, entropie, et
+pour l'encodeur attention les poids [CLS] -> tokens. Le bloc racine `xai` décrit les sièges
+expliqués. Un replay sans ces champs est un replay /1 classique : le viewer les ignore.
 """
 
 from __future__ import annotations
@@ -106,6 +113,8 @@ class ReplayRecorder:
         self._hp_before: dict[str, int] = {}
         self._action_counts: dict[str, Counter] = {}
         self._orig_resolver = None
+        self._xai_seats: dict[str, dict] = {}
+        self._xai_step_counter: Counter = Counter()
         content = env.set_content
         self._names = {api: c.name for api, c in content.champions.items()}
         self._costs = {api: c.cost for api, c in content.champions.items()}
@@ -121,22 +130,36 @@ class ReplayRecorder:
         env.on_pre_combat = self._pre_combat
         env.on_round_start = self._next_round
         self._action_counts = {a: Counter() for a in env.possible_agents}
+        self._xai_seats = {}
+        self._xai_step_counter = Counter()
+        if getattr(env, "xai_buffer", None):
+            env.xai_buffer.clear()
         self.rounds = []
         self._round_start()  # le reset a déjà fait start_round(0) avant qu'on soit branché
 
     def before_step(self, actions: dict[str, int]) -> None:
         env = self.env
         st = env._state
+        xai = getattr(env, "xai_buffer", None)  # explications déposées par une XaiPolicySeat
         for a in env.agents:
             p = st.players[a]
             if p.passed:
+                if xai:
+                    xai.pop(a, None)
                 continue
-            act = self._coerce(actions.get(a, PASS), env.encoder.legal_mask(st, a))
+            mask = env.encoder.legal_mask(st, a)
+            act = self._coerce(actions.get(a, PASS), mask)
             kind = action_type(act)
             self._action_counts[a][kind] += 1
-            if kind == "PASS":
-                continue  # PASS = fin de planification : compté, pas listé
-            self._cur["players"][a]["actions"].append(self._describe(st, p, act, kind))
+            rec = self._cur["players"][a]
+            act_i = None
+            if kind != "PASS":  # PASS = fin de planification : compté, pas listé
+                rec["actions"].append(self._describe(st, p, act, kind))
+                act_i = len(rec["actions"]) - 1
+            x = xai.pop(a, None) if xai else None
+            if x is not None:
+                rec.setdefault("xai", []).append(self._xai_step(st, a, p, x, act, kind, act_i))
+                self._xai_seats.setdefault(a, dict(getattr(env, "xai_meta", None) or {}).get(a, {}))
 
     def after_step(self, actions: dict[str, int]) -> None:
         pass  # tout est capturé par les hooks
@@ -157,7 +180,7 @@ class ReplayRecorder:
             r.pop("closed", None)
             r.pop("end", None)
         final = {a: st.players[a].placement for a in env.possible_agents}
-        return {
+        out = {
             "schema": SCHEMA,
             "created": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
             "seed": self.seed,
@@ -177,6 +200,21 @@ class ReplayRecorder:
             "traits": {n: list(bps) for n, bps in env.encoder.index.trait_bps.items()},
             "action_types": list(ACTION_TYPES),
         }
+        if self._xai_seats:
+            from tft_goat.agent.xai import TOP_K, XAI_VERSION
+
+            # champ OPTIONNEL (schéma inchangé, rétro-compatible) : métadonnées XAI
+            out["xai"] = {
+                "version": XAI_VERSION,
+                "top_k": TOP_K,
+                "seats": self._xai_seats,
+                "fields": {
+                    "value": "V(s) du critique (retour façonné attendu, pas une proba de victoire)",
+                    "top": "top-k actions légales par probabilité de la politique",
+                    "attention": "poids d'attention [CLS] -> tokens, dernière couche, moyenne des têtes",
+                },
+            }
+        return out
 
     # ------------------------------------------------------------------ interne
     @staticmethod
@@ -228,6 +266,38 @@ class ReplayRecorder:
                          god=p.god_offer_gods[idx] if idx < len(p.god_offer_gods) else None)
         d["gold"] = p.gold
         return d
+
+    def _label(self, st, p, act: int) -> str:
+        """Libellé court d'une action (dans l'état courant) pour le panneau XAI."""
+        kind = action_type(act)
+        if kind in ("PASS", "REROLL", "BUY_XP", "EQUIP", "REROLL_AUGMENT", "UNKNOWN"):
+            return kind
+        d = self._describe(st, p, act, kind)
+        name = d.get("name") or ""
+        if kind == "BUY" and name:
+            return f"BUY {name} ({d.get('cost', '?')}g)"
+        if kind in ("SELL",) and name:
+            return f"SELL {name} {'★' * int(d.get('star') or 1)}"
+        if kind == "PICK_GOD" and d.get("god"):
+            return f"PICK_GOD {d['god']}"
+        if name:
+            return f"{kind} {name}"
+        return f"{kind} #{act}"
+
+    def _xai_step(self, st, agent: str, p, x: dict, applied: int, kind: str,
+                  act_i: int | None) -> dict:
+        step = dict(x)
+        step["step"] = self._xai_step_counter[agent]  # n° de décision dans la partie
+        self._xai_step_counter[agent] += 1
+        step["type"] = kind
+        step["label"] = self._label(st, p, applied)
+        step["action_index"] = act_i  # index dans `actions` (None = PASS)
+        step["gold"] = p.gold
+        if int(x.get("action", applied)) != applied:
+            step["coerced_to"] = applied  # action illégale remplacée par l'env
+        step["top"] = [dict(t, type=action_type(t["action"]), label=self._label(st, p, t["action"]))
+                       for t in x.get("top", [])]
+        return step
 
     def _unit(self, u) -> dict:
         return {
