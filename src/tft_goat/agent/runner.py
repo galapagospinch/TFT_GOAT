@@ -40,13 +40,19 @@ class EnvSpec:
     content: str = "synthetic"  # "synthetic" | "real"
     resolver: str = "default"  # "default" | "heuristic" | "neural"
     surrogate: str = "runs/surrogate/combatnet.pt"
+    fast: bool = False  # True = FastTftEnv (fast_env/) : mêmes sorties bit-à-bit, plus rapide
 
     def make(self) -> TftEnv:
         from ..data.content import load_set
         from ..data.sample import build_sample_content
 
         content = build_sample_content() if self.content == "synthetic" else load_set()
-        env = TftEnv(set_content=content)
+        if self.fast:
+            from fast_env import FastTftEnv
+
+            env = FastTftEnv(set_content=content)
+        else:
+            env = TftEnv(set_content=content)
         if self.resolver == "neural":
             if self.content != "real":
                 raise ValueError("le surrogate neural exige content=real")
@@ -128,6 +134,14 @@ class GameRunner:
         self._round_log: dict[str, list[dict]] = {}
         self._rerolls: dict[str, int] = {}
         self._seed = 0
+        # masque légal : version indexée de fast_env si dispo (même résultat que legal_mask)
+        index = getattr(self.env, "_index", None)
+        if index is not None:
+            from fast_env.fast_ops import fast_legal_mask
+
+            self._legal = lambda state, p: fast_legal_mask(state, p, index)
+        else:
+            self._legal = legal_mask
 
     # ------------------------------------------------------------------
     def reset(self, seed: int, lobby: LobbySpec, frozen_ids: list[int] | None = None) -> RunnerResult:
@@ -160,7 +174,7 @@ class GameRunner:
             p = state.players[s]
             if p.passed:
                 continue
-            m = legal_mask(state, p)
+            m = self._legal(state, p)
             if int(m.sum()) > 1:
                 out[s] = m
         return out
@@ -196,9 +210,9 @@ class GameRunner:
                 elif kind == "scripted":
                     act_dict[s] = scripted_action(state, p)
                 elif kind == "random":
-                    act_dict[s] = int(self._rng.choice(np.flatnonzero(legal_mask(state, p))))
+                    act_dict[s] = int(self._rng.choice(np.flatnonzero(self._legal(state, p))))
                 else:  # siège réseau sans décision réelle : l'unique action légale
-                    act_dict[s] = int(np.flatnonzero(legal_mask(state, p))[0])
+                    act_dict[s] = int(np.flatnonzero(self._legal(state, p))[0])
             pending = {}
 
             before = {s: snapshot(state, state.players[s], need_traits=self._need_traits)

@@ -16,6 +16,21 @@ from .economy import SHOP_SIZE
 COSTS = (1, 2, 3, 4, 5)
 
 
+def _is_non_shop_unit(champ) -> bool:
+    """Unités TFT<set>_ présentes dans setData mais jamais vendues en boutique.
+
+    Constaté sur le snapshot CDragon `/latest/` du 2026-12-06 (patch postérieur à 17.4) :
+    - `TFT17_PrimordianTracker` : cost=1, aucun trait, 0 PV (compteur technique du trait) ;
+    - `TFT17_MissFortune_TraitClone` : cost=3, copie de Miss Fortune portant le trait choisi
+      (la MF achetable est `TFT17_MissFortune`, trait « Choose Trait »).
+    Sans ce filtre le pool passait à 16 (1-cost) / 14 (3-cost) au lieu du roster jouable
+    15/13/13/14/10 (skill tft-knowledge, references/set17-space-gods.md).
+    """
+    if champ.stats.hp <= 0 and not champ.traits:
+        return True
+    return champ.api_name.endswith("_TraitClone")
+
+
 class Pool:
     """Compteur de copies restantes par champion, indexe par cout."""
 
@@ -36,6 +51,8 @@ class Pool:
                 continue  # ignore les unites hors 1..5 (invocations, etc.)
             if apply_filter and not champ.api_name.startswith(playable_prefix):
                 continue  # unité PvE/evergreen, pas dans le pool de boutique
+            if apply_filter and _is_non_shop_unit(champ):
+                continue  # objet technique du set (tracker, clone de trait), jamais en boutique
             self._remaining[champ.api_name] = pool_size(champ.cost)
             self._by_cost[champ.cost].append(champ.api_name)
 

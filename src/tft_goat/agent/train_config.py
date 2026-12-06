@@ -29,7 +29,12 @@ DEFAULTS: dict = {
         "resume": None,
     },
     "env": {"content": "synthetic", "resolver": "default",
-            "surrogate": "runs/surrogate/combatnet.pt"},
+            "surrogate": "runs/surrogate/combatnet.pt",
+            "fast": False},  # True = FastTftEnv (fast_env/, bit-exact, ~x plus rapide)
+    # Encodeur d'état de la policy : "mlp" (ActorCritic, hyperparams ppo.embed_dim/hidden_dim)
+    # ou "attention" (AttentionActorCritic, PR attention-encoder, hyperparams ci-dessous).
+    "model": {"encoder_type": "mlp", "d_model": 64, "n_heads": 4, "n_layers": 2, "ff_mult": 2,
+              "dropout": 0.0, "use_champion_tables": True},
     "collect": {"num_workers": 0, "num_envs": 8},
     "ppo": {
         "lr": 3.0e-4, "anneal_lr": True, "gamma": 0.995, "gae_lambda": 0.95,
@@ -94,6 +99,10 @@ def validate(cfg: dict) -> None:
         if phase["until"] < last:
             raise ValueError("lobby.curriculum : `until` doit être croissant")
         last = phase["until"]
+    from .factory import ENCODER_TYPES
+
+    if cfg["model"]["encoder_type"] not in ENCODER_TYPES:
+        raise ValueError(f"model.encoder_type doit être dans {ENCODER_TYPES}")
     if cfg["env"]["resolver"] == "neural" and cfg["env"]["content"] != "real":
         raise ValueError("resolver=neural exige env.content=real")
 
@@ -138,3 +147,12 @@ def dump_config(cfg: dict, path: str | Path) -> None:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
         yaml.safe_dump(cfg, fh, sort_keys=False, allow_unicode=True)
+
+
+def model_cfg(cfg: dict) -> dict:
+    """Hyperparamètres passés à `agent.factory.build_policy` pour l'encodeur choisi."""
+    m = dict(cfg["model"])
+    m.pop("encoder_type", None)
+    m["embed_dim"] = int(cfg["ppo"]["embed_dim"])
+    m["hidden_dim"] = int(cfg["ppo"]["hidden_dim"])
+    return m

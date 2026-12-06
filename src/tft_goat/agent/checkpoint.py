@@ -5,6 +5,11 @@ Format (dict torch) :
      hidden_dim}, "env": {content, resolver}, "optimizer" (optionnel), "iteration",
      "games_seen", "train_config" (dict), "metrics" (dict)}
 
+Encodeur : `encoder_type` ("mlp" par défaut | "attention", cf. `agent.factory`) et `model_cfg`
+(hyperparamètres de la section `model` du YAML) sont stockés ; `load_policy` reconstruit le bon
+réseau. Pour l'attention, les tables champion (traits/coût) exigent l'env : passé via `env`, ou
+reconstruit depuis `ck["env"]` (EnvSpec).
+
 `load_policy` accepte aussi l'ancien format (state_dict brut de `train.py` historique) à
 condition de fournir les dimensions via `fallback_model`.
 """
@@ -36,15 +41,18 @@ def _fixed_in(policy: ActorCritic) -> int:
     return 10 + e + (e + 2) * 2 + 7 * 3 + GOD_FEATS
 
 
-def save_checkpoint(path: str | Path, policy: ActorCritic, *, optimizer=None, env: dict | None = None,
+def save_checkpoint(path: str | Path, policy, *, optimizer=None, env: dict | None = None,
                     iteration: int = 0, games_seen: int = 0, train_config: dict | None = None,
-                    metrics: dict | None = None) -> Path:
+                    metrics: dict | None = None, encoder_type: str | None = None,
+                    model_cfg: dict | None = None) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "format": FORMAT,
         "state_dict": {k: v.detach().cpu() for k, v in policy.state_dict().items()},
-        "model": model_dims(policy),
+        "model": model_dims(policy) if isinstance(policy, ActorCritic) else None,
+        "encoder_type": encoder_type or ("mlp" if isinstance(policy, ActorCritic) else "attention"),
+        "model_cfg": dict(model_cfg or {}),
         "env": dict(env or {}),
         "iteration": int(iteration),
         "games_seen": int(games_seen),
@@ -69,8 +77,20 @@ def load_checkpoint(path: str | Path, device: str = "cpu") -> dict:
 
 
 def load_policy(path: str | Path, device: str = "cpu",
-                fallback_model: dict | None = None) -> tuple[ActorCritic, dict]:
+                fallback_model: dict | None = None, env=None):
     ck = load_checkpoint(path, device)
+    if ck.get("encoder_type", "mlp") != "mlp":
+        from .factory import build_policy
+
+        if env is None:
+            from .runner import EnvSpec
+
+            e = ck.get("env") or {}
+            env = EnvSpec(content=e.get("content", "synthetic")).make()
+        policy = build_policy(ck["encoder_type"], env, ck.get("model_cfg") or {}).to(device)
+        policy.load_state_dict(ck["state_dict"])
+        policy.eval()
+        return policy, ck
     dims = ck.get("model") or fallback_model
     if dims is None:
         raise ValueError(f"{path} : checkpoint legacy sans dimensions — fournir fallback_model")

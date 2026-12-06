@@ -27,7 +27,7 @@ import torch
 from ..agent.benchmark import run_benchmark
 from ..agent.checkpoint import load_checkpoint, save_checkpoint
 from ..agent.collect import FrozenPool, play_games
-from ..agent.network import ActorCritic
+from ..agent.factory import ENCODER_TYPES, build_policy
 from ..agent.ppo import ppo_update
 from ..agent.reward import RewardConfig
 from ..agent.runner import EnvSpec
@@ -35,6 +35,7 @@ from ..agent.train_config import (
     dump_config,
     load_config,
     lobby_at,
+    model_cfg,
     ppo_config,
     resolve_device,
 )
@@ -57,6 +58,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--resume", default=None, help="checkpoint à reprendre")
     p.add_argument("--torch-threads", type=int, default=None)
+    p.add_argument("--encoder-type", choices=ENCODER_TYPES, default=None,
+                   help="encodeur de la policy : mlp (défaut) | attention (= model.encoder_type)")
+    p.add_argument("--fast-env", action=argparse.BooleanOptionalAction, default=None,
+                   help="simule avec FastTftEnv (fast_env/, bit-exact) (= env.fast)")
     # compat avec l'ancien CLI
     p.add_argument("--content", choices=["synthetic", "real"], default=None)
     p.add_argument("--resolver", choices=["default", "heuristic", "neural"], default=None)
@@ -78,6 +83,7 @@ def resolve_args(args) -> dict:
         "run.resume": args.resume, "run.torch_threads": args.torch_threads,
         "env.content": args.content, "env.resolver": args.resolver, "env.surrogate": args.surrogate,
         "run.eval_games": args.eval_games, "run.eval_every": args.eval_every,
+        "model.encoder_type": args.encoder_type, "env.fast": args.fast_env,
     }
     pre = [f"{k}={json.dumps(v)}" for k, v in direct.items() if v is not None]
     cfg = load_config(args.config, pre + sets)
@@ -103,8 +109,8 @@ def train(cfg: dict) -> dict:
     env_spec = EnvSpec(**cfg["env"])
     reward_cfg = RewardConfig.from_dict(cfg["reward"])
     probe = env_spec.make()
-    policy = ActorCritic(probe.encoder.n_champ, probe.encoder.n_trait,
-                         pcfg.embed_dim, pcfg.hidden_dim).to(device)
+    enc_type, mcfg = cfg["model"]["encoder_type"], model_cfg(cfg)
+    policy = build_policy(enc_type, probe, mcfg).to(device)
     optimizer = torch.optim.Adam(policy.parameters(), lr=pcfg.lr, eps=1e-5)
     del probe
 
@@ -127,9 +133,10 @@ def train(cfg: dict) -> dict:
     vec = make_vec_runner(min(int(coll["num_envs"]), gpi), int(coll["num_workers"]), env_spec, reward_cfg)
     pool = FrozenPool(int(cfg["lobby"]["frozen_pool_size"]))
     env_meta = {"content": env_spec.content, "resolver": env_spec.resolver}
+    ck_meta = {"encoder_type": enc_type, "model_cfg": mcfg}
     history: list[dict] = []
     log_path = out / "train_log.jsonl"
-    print(f"device={device} workers={coll['num_workers']} envs={coll['num_envs']} "
+    print(f"encoder={enc_type} fast_env={env_spec.fast} device={device} workers={coll['num_workers']} envs={coll['num_envs']} "
           f"budget={total} parties ({n_iters} it × {gpi}) reward={reward_cfg.to_dict()}")
     t_start = time.time()
     try:
@@ -185,14 +192,14 @@ def train(cfg: dict) -> dict:
                 fh.write(json.dumps(rec) + "\n")
             if it % int(run["checkpoint_every"]) == 0 or k == n_iters:
                 save_checkpoint(out / f"policy_it{it}.pt", policy, optimizer=optimizer, env=env_meta,
-                                iteration=it, games_seen=games_seen, train_config=cfg, metrics=rec)
+                                iteration=it, games_seen=games_seen, train_config=cfg, metrics=rec, **ck_meta)
                 save_checkpoint(out / "policy_last.pt", policy, optimizer=optimizer, env=env_meta,
-                                iteration=it, games_seen=games_seen, train_config=cfg, metrics=rec)
+                                iteration=it, games_seen=games_seen, train_config=cfg, metrics=rec, **ck_meta)
     finally:
         vec.close()
     final = save_checkpoint(out / "policy_final.pt", policy, optimizer=optimizer, env=env_meta,
                             iteration=it0 + n_iters, games_seen=games_seen, train_config=cfg,
-                            metrics=history[-1] if history else {})
+                            metrics=history[-1] if history else {}, **ck_meta)
     print(f"terminé en {time.time() - t_start:.0f}s — {games_seen} parties — checkpoint {final}")
     return {"history": history, "checkpoint": str(final), "games_seen": games_seen}
 

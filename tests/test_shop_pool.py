@@ -77,3 +77,14 @@ def test_real_pool_roster_matches_verified_set17():
     # nommément : ces PvE ne sont jamais achetables
     for pve in ("TFT_BlueGolem", "TFT9_SLIME_Crab", "TFT_TrainingDummy"):
         assert pool.remaining(pve) == 0
+
+
+def test_real_pool_excludes_technical_set_units():
+    """Snapshot CDragon /latest/ (2026-12-06) : tracker Primordian et clone de trait de MF sont
+    des unités TFT17_ de setData jamais vendues en boutique -> hors pool (roster 15/13/13/14/10)."""
+    from tft_goat.data.content import load_set
+
+    pool = Pool(load_set())
+    for api in ("TFT17_PrimordianTracker", "TFT17_MissFortune_TraitClone"):
+        assert pool.remaining(api) == 0
+    assert pool.remaining("TFT17_MissFortune") > 0 and pool.remaining("TFT17_Briar") > 0
