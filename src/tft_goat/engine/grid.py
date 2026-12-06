@@ -19,10 +19,26 @@ def _to_cube(row: int, col: int) -> tuple[int, int, int]:
     return x, y, z
 
 
-def distance(a: tuple[int, int], b: tuple[int, int]) -> int:
+def _distance_raw(a: tuple[int, int], b: tuple[int, int]) -> int:
     ax, ay, az = _to_cube(*a)
     bx, by, bz = _to_cube(*b)
     return (abs(ax - bx) + abs(ay - by) + abs(az - bz)) // 2
+
+
+# Memo de la distance hexagonale : fonction PURE appelee ~500k fois par partie moteur
+# (2e poste du moteur au profilage, cf. docs/PERF_PROFILE.md). Le cache ne change aucun
+# resultat ; il est borne naturellement par le nombre de paires de cases de la grille.
+_DIST_CACHE: dict[tuple[tuple[int, int], tuple[int, int]], int] = {}
+
+
+def distance(a: tuple[int, int], b: tuple[int, int]) -> int:
+    key = (a, b)
+    d = _DIST_CACHE.get(key)
+    if d is None:
+        if len(_DIST_CACHE) > 100_000:  # garde-fou (positions hors grille en test)
+            _DIST_CACHE.clear()
+        d = _DIST_CACHE[key] = _distance_raw(a, b)
+    return d
 
 
 def in_bounds(row: int, col: int) -> bool:
