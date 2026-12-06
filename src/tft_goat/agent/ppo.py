@@ -6,14 +6,18 @@ import numpy as np
 import torch
 
 from .config import PPOConfig
+from .kl_ppo import masked_kl
 from .network import ActorCritic
 from .obs import batch_masks, batch_obs
 from .rollout import Batch
 
 
 def ppo_update(
-    policy: ActorCritic, optimizer: torch.optim.Optimizer, batch: Batch, cfg: PPOConfig
+    policy: ActorCritic, optimizer: torch.optim.Optimizer, batch: Batch, cfg: PPOConfig,
+    *, ref_logp: torch.Tensor | None = None, kl_coef: float = 0.0, critic_only: bool = False,
 ) -> dict[str, float]:
+    """`ref_logp` (N, A) + `kl_coef` > 0 : ajoute β·KL(π_ref ‖ π_θ) (cf. agent/kl_ppo.py).
+    `critic_only` : seule la value loss est optimisée (warm-up du critique, policy gelée)."""
     device = cfg.device
     n = len(batch)
     actions = torch.as_tensor(batch.actions, device=device)
@@ -44,7 +48,16 @@ def ppo_update(
             else:
                 mb_obs = batch_obs([batch.obs[i] for i in mb], device)
                 mb_mask = batch_masks([batch.masks[i] for i in mb], device)
-            new_logp, entropy, value = policy.evaluate_actions(mb_obs, mb_mask, actions[mb])
+            use_kl = ref_logp is not None and kl_coef > 0
+            if use_kl:
+                logits, value = policy(mb_obs, mb_mask)
+                logp_all = torch.log_softmax(logits, dim=-1)
+                new_logp = logp_all.gather(1, actions[mb].unsqueeze(1)).squeeze(1)
+                entropy = -(logp_all.exp() * logp_all).masked_fill(~mb_mask, 0.0).sum(-1)
+                kl_ref = masked_kl(ref_logp[mb_t if stacked else torch.as_tensor(mb)], logp_all,
+                                   mb_mask).mean()
+            else:
+                new_logp, entropy, value = policy.evaluate_actions(mb_obs, mb_mask, actions[mb])
 
             logratio = new_logp - old_logp[mb]
             ratio = logratio.exp()
@@ -54,7 +67,12 @@ def ppo_update(
             policy_loss = -torch.min(l_unclipped, l_clipped).mean()
             value_loss = ((value - returns[mb]) ** 2).mean()
             ent = entropy.mean()
-            loss = policy_loss + cfg.value_coef * value_loss - cfg.entropy_coef * ent
+            if critic_only:
+                loss = cfg.value_coef * value_loss
+            else:
+                loss = policy_loss + cfg.value_coef * value_loss - cfg.entropy_coef * ent
+                if use_kl:
+                    loss = loss + kl_coef * kl_ref
 
             optimizer.zero_grad()
             loss.backward()
@@ -64,12 +82,14 @@ def ppo_update(
             metrics["policy_loss"] += float(policy_loss.item())
             metrics["value_loss"] += float(value_loss.item())
             metrics["entropy"] += float(ent.item())
+            if use_kl:
+                metrics["kl_ref"] = metrics.get("kl_ref", 0.0) + float(kl_ref.item())
             with torch.no_grad():
                 kl = float(((ratio - 1) - logratio).mean().item())
                 metrics["approx_kl"] += kl
                 metrics["clipfrac"] += float(((ratio - 1).abs() > cfg.clip_coef).float().mean().item())
             n_updates += 1
-        if cfg.target_kl is not None and n_updates and metrics["approx_kl"] / n_updates > cfg.target_kl:
+        if not critic_only and cfg.target_kl is not None and n_updates and metrics["approx_kl"] / n_updates > cfg.target_kl:
             break  # early stop : la policy s'éloigne trop du batch collecté
 
     for k in metrics:

@@ -1,0 +1,86 @@
+# Attention + BC warm-start + transition BC -> PPO stabilisée (agent/kl_ppo.py).
+# Même base que configs/integrated_real.yaml (contenu réel Set 17, resolver heuristique, fast env,
+# reward v2, curriculum) ; ce qui change : (a) warm-up critique policy gelée, (b) pénalité KL
+# vers la policy BC à β décroissant, (c) warm-up du LR, entropie plus basse, budget 6336 parties
+# (= 2 itérations critique + 6144 parties de PPO), éval à seed fixe + sauvegarde du meilleur.
+#   .venv/bin/python -m tft_goat.scripts.train --config configs/attention_kl_ppo.yaml
+# Rapport : reports/attention_kl_report.md
+run:
+  out: runs/attention_kl
+  seed: 0
+  device: auto
+  torch_threads: 4          # update PPO attention = goulot CPU (cf. final_integrated_report §2)
+  total_games: 6336
+  games_per_iter: 96
+  checkpoint_every: 8
+  eval_every: 8
+  eval_games: 128
+  eval_at_start: true       # point « BC seul » de la courbe
+  eval_fixed_seed: true     # seeds 900000~ à chaque éval (disjointes de l'éval finale 100000~)
+  save_best: true           # runs/attention_kl/policy_best.pt
+  resume: null
+env:
+  content: real
+  resolver: heuristic
+  surrogate: runs/surrogate/combatnet.pt
+  fast: true
+collect:
+  num_workers: 3
+  num_envs: 48
+ppo:
+  lr: 0.0003
+  anneal_lr: true
+  gamma: 0.995
+  gae_lambda: 0.95
+  clip_coef: 0.2
+  value_coef: 0.5
+  entropy_coef: 0.003       # 0.01 faisait monter l'entropie 0.26 -> 1.24 (oubli du BC)
+  max_grad_norm: 0.5
+  update_epochs: 3          # 4 -> 3 : budget temps (update attention CPU ~60-100 s/it)
+  minibatch_size: 1024
+  target_kl: 0.03
+  embed_dim: 16
+  hidden_dim: 256
+kl:
+  coef: 0.5                 # β initial de β·KL(π_BC ‖ π_θ)
+  coef_end: 0.02            # β résiduel (ancre faible jusqu'à la fin)
+  decay_until: 0.6          # décroissance linéaire sur 60 % du budget
+  critic_warmup_iters: 2    # 192 parties : seule la value_head apprend (retours Monte-Carlo)
+  critic_warmup_lr: 0.001
+  lr_warmup: 0.08           # LR 10 % -> 100 % sur les ~500 premières parties de PPO
+lobby:
+  frozen_pool_size: 5
+  frozen_snapshot_every: 10
+  curriculum:
+  - until: 0.15
+    learner: 2
+    scripted: 3
+    random: 3
+  - until: 0.7
+    learner: 2
+    scripted: 6
+  - until: 1.0
+    learner: 2
+    frozen: 1
+    scripted: 5
+model:
+  encoder_type: attention
+  d_model: 64
+  n_heads: 4
+  n_layers: 2
+  ff_mult: 2
+  dropout: 0.0
+  use_champion_tables: true
+bc:
+  games: 100
+  epochs: 4
+  lr: 0.001
+reward:
+  placement: 1.0
+  round_survival: 0.02
+  hp_loss: 0.5
+  interest: 0.03
+  synergy: 0.05
+  star_up: 0.1
+  board_fill: 0.1
+  excess_gold: 0.05
