@@ -208,7 +208,7 @@ class GameRunner:
                 if s in pending:
                     act_dict[s] = int(pending[s])
                 elif kind == "scripted":
-                    act_dict[s] = scripted_action(state, p)
+                    act_dict[s] = scripted_action(state, p, self._legal(state, p))
                 elif kind == "random":
                     act_dict[s] = int(self._rng.choice(np.flatnonzero(self._legal(state, p))))
                 else:  # siège réseau sans décision réelle : l'unique action légale

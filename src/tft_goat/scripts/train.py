@@ -112,7 +112,6 @@ def train(cfg: dict) -> dict:
     enc_type, mcfg = cfg["model"]["encoder_type"], model_cfg(cfg)
     policy = build_policy(enc_type, probe, mcfg).to(device)
     optimizer = torch.optim.Adam(policy.parameters(), lr=pcfg.lr, eps=1e-5)
-    del probe
 
     out = Path(run["out"])
     out.mkdir(parents=True, exist_ok=True)
@@ -126,6 +125,20 @@ def train(cfg: dict) -> dict:
             optimizer.load_state_dict(ck["optimizer"])
         games_seen, it0 = int(ck.get("games_seen", 0)), int(ck.get("iteration", 0))
         print(f"reprise depuis {run['resume']} (it {it0}, {games_seen} parties)")
+    elif int((cfg.get("bc") or {}).get("games", 0)) > 0:
+        # warm-start BC du bot scripté (PR attention-encoder) : stabilise le PPO depuis zéro
+        from ..agent.bc import behavior_clone, collect_scripted_demos
+
+        bc = cfg["bc"]
+        t_bc = time.time()
+        demos = collect_scripted_demos(probe, int(bc["games"]), pcfg.gamma)
+        policy.train()
+        bc_stats = behavior_clone(policy, demos, epochs=int(bc.get("epochs", 4)),
+                                  lr=float(bc.get("lr", 1e-3)), device=device,
+                                  log=lambda r: print(f"BC {r}", flush=True))
+        with (out / "train_log.jsonl").open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"type": "bc", "seconds": time.time() - t_bc, **bc_stats}) + "\n")
+    del probe
 
     total, gpi = int(run["total_games"]), int(run["games_per_iter"])
     n_iters = max(1, -(-(total - games_seen) // gpi))
@@ -136,7 +149,8 @@ def train(cfg: dict) -> dict:
     ck_meta = {"encoder_type": enc_type, "model_cfg": mcfg}
     history: list[dict] = []
     log_path = out / "train_log.jsonl"
-    print(f"encoder={enc_type} fast_env={env_spec.fast} device={device} workers={coll['num_workers']} envs={coll['num_envs']} "
+    print(f"encoder={enc_type} fast_env={env_spec.fast} "
+          f"device={device} workers={coll['num_workers']} envs={coll['num_envs']} "
           f"budget={total} parties ({n_iters} it × {gpi}) reward={reward_cfg.to_dict()}")
     t_start = time.time()
     try:

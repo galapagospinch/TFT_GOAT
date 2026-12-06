@@ -33,9 +33,13 @@ _BENCH_SLOTS = 9
 ECON_FLOOR = 54  # ne dépense en XP/roll qu'au-dessus (garde l'intérêt max à 50)
 
 
-def scripted_action(state: GameState, player: PlayerState) -> int:
-    """Retourne une action légale réfléchie pour `player`."""
-    mask = legal_mask(state, player)
+def scripted_action(state: GameState, player: PlayerState, mask: np.ndarray | None = None) -> int:
+    """Retourne une action légale réfléchie pour `player`.
+
+    `mask` : masque légal déjà calculé (ex. `fast_legal_mask`, identique à `legal_mask`).
+    """
+    if mask is None:
+        mask = legal_mask(state, player)
     legal = set(np.flatnonzero(mask).tolist())
 
     # 1) choix forcé : augment. Si l'offre est faible (que du silver) et qu'il reste un reroll,

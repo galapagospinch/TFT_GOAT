@@ -48,6 +48,8 @@ DEFAULTS: dict = {
         "curriculum": [{"until": 1.0, "learner": 2, "scripted": 6}],
     },
     "reward": {"placement": 1.0},
+    # warm-start par clonage du bot scripté avant PPO (0 partie = désactivé ; ignoré en reprise)
+    "bc": {"games": 0, "epochs": 4, "lr": 1.0e-3},
 }
 
 

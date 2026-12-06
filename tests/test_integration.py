@@ -94,3 +94,18 @@ def test_fast_env_default_off_keeps_reference_env():
 
     cfg = load_config(None)
     assert cfg["env"]["fast"] is False and cfg["model"]["encoder_type"] == "mlp"
+
+
+def test_bc_warm_start_then_ppo(tmp_path):
+    from tft_goat.scripts import train as train_mod
+
+    out = tmp_path / "bc"
+    args = train_mod.build_parser().parse_args(
+        ["--config", str(ROOT / "configs" / "ppo_smoke.yaml"), "--out", str(out), "--device", "cpu",
+         "--fast-env", "--set", "run.eval_every=0", "--set", "bc.games=2", "--set", "bc.epochs=1"])
+    res = train_mod.train(train_mod.resolve_args(args))
+    assert res["games_seen"] == 16
+    import json as _json
+
+    first = _json.loads((out / "train_log.jsonl").read_text().splitlines()[0])
+    assert first["type"] == "bc" and first["bc_samples"] > 0
