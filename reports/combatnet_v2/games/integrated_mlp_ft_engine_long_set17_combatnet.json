@@ -1,0 +1,163 @@
+{
+  "meta": {
+    "generated": "2026-12-06 12:34:49 UTC",
+    "checkpoint": "reports/checkpoints/integrated_mlp_ft_engine_long_set17.pt",
+    "iteration": 191,
+    "games_seen": 18336,
+    "env": {
+      "content": "real",
+      "resolver": "neural",
+      "surrogate": "reports/checkpoints/combatnet_v2_set17.pt"
+    },
+    "n_games": 1000,
+    "reward": {
+      "placement": 1.0,
+      "round_survival": 0.02,
+      "hp_loss": 0.5,
+      "interest": 0.03,
+      "synergy": 0.05,
+      "star_up": 0.1,
+      "board_fill": 0.1,
+      "excess_gold": 0.05
+    },
+    "torch": "2.15.0+cu132"
+  },
+  "results": [
+    {
+      "hero": "policy",
+      "opponents": "scripted",
+      "deterministic": false,
+      "n_games": 1000,
+      "seconds": 263.276563167572,
+      "hero_stats": {
+        "n": 1000,
+        "mean_placement": 4.11,
+        "placement_std": 2.240959615878876,
+        "top4_rate": 0.557,
+        "win_rate": 0.167,
+        "placement_hist": {
+          "1": 167,
+          "2": 142,
+          "3": 118,
+          "4": 130,
+          "5": 139,
+          "6": 118,
+          "7": 106,
+          "8": 80
+        },
+        "mean_survival_round": 29.72,
+        "mean_survival_stage": 5.472,
+        "per_stage": {
+          "1": {
+            "gold": 5.123,
+            "level": 2.958,
+            "rerolls": 0.02033333333333333,
+            "rounds": 3000
+          },
+          "2": {
+            "gold": 24.132571428571428,
+            "level": 4.588285714285714,
+            "rerolls": 0.088,
+            "rounds": 7000
+          },
+          "3": {
+            "gold": 43.87357142857143,
+            "level": 6.371571428571428,
+            "rerolls": 0.4554285714285714,
+            "rounds": 7000
+          },
+          "4": {
+            "gold": 47.03791398171737,
+            "level": 7.520455567211149,
+            "rerolls": 0.9417053798891053,
+            "rounds": 6673
+          },
+          "5": {
+            "gold": 45.34347728798389,
+            "level": 8.505258447079884,
+            "rerolls": 0.6923249049004252,
+            "rounds": 4469
+          },
+          "6": {
+            "gold": 51.175814368585456,
+            "level": 9.40339134315038,
+            "rerolls": 0.2757697456492637,
+            "rounds": 2241
+          },
+          "7+": {
+            "gold": 79.85756676557864,
+            "level": 9.949554896142434,
+            "rerolls": 1.175074183976261,
+            "rounds": 337
+          }
+        }
+      },
+      "opponent_stats": {
+        "n": 7000,
+        "mean_placement": 4.555714285714286,
+        "placement_std": 2.2929790799796863,
+        "top4_rate": 0.4918571428571429,
+        "win_rate": 0.119,
+        "placement_hist": {
+          "1": 833,
+          "2": 858,
+          "3": 882,
+          "4": 870,
+          "5": 861,
+          "6": 882,
+          "7": 894,
+          "8": 920
+        },
+        "mean_survival_round": 28.489857142857144,
+        "mean_survival_stage": 5.296142857142857,
+        "per_stage": {
+          "1": {
+            "gold": 0.31476190476190474,
+            "level": 2.6666666666666665,
+            "rerolls": 0.0,
+            "rounds": 21000
+          },
+          "2": {
+            "gold": 22.355591836734693,
+            "level": 4.0,
+            "rerolls": 0.0,
+            "rounds": 49000
+          },
+          "3": {
+            "gold": 51.02926530612245,
+            "level": 6.140591836734694,
+            "rerolls": 0.0,
+            "rounds": 49000
+          },
+          "4": {
+            "gold": 51.33640850080028,
+            "level": 7.7269695891872665,
+            "rerolls": 0.0,
+            "rounds": 44984
+          },
+          "5": {
+            "gold": 51.326976944624,
+            "level": 8.77404295051354,
+            "rerolls": 0.00725418372477196,
+            "rounds": 27846
+          },
+          "6": {
+            "gold": 51.953331767285256,
+            "level": 9.686085662829848,
+            "rerolls": 3.094041187064443,
+            "rounds": 12771
+          },
+          "7+": {
+            "gold": 52.510940919037196,
+            "level": 10.0,
+            "rerolls": 5.510940919037199,
+            "rounds": 1828
+          }
+        }
+      },
+      "label": "PPO sample"
+    }
+  ],
+  "notes": [],
+  "comparisons": []
+}

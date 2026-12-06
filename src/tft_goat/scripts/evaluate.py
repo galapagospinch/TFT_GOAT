@@ -26,6 +26,7 @@ from ..agent.checkpoint import load_policy
 from ..agent.runner import EnvSpec
 from ..agent.train_config import resolve_device
 
+DEFAULT_COMBATNET = "reports/checkpoints/combatnet_v2_set17.pt"
 # nom CLI -> nom EnvSpec.resolver
 COMBAT_RESOLVERS = {"heuristic": "heuristic", "tick": "engine", "combatnet": "neural"}
 
@@ -65,7 +66,7 @@ def main() -> None:
     p.add_argument("--combat-resolver", choices=sorted(COMBAT_RESOLVERS), default=None,
                    help="résolution des combats : heuristic (défaut d'entraînement), tick (vrai "
                         "moteur tick-by-tick) ou combatnet (surrogate neuronal) ; prime sur --resolver")
-    p.add_argument("--surrogate", default=None, help="checkpoint CombatNet (pour combatnet)")
+    p.add_argument("--surrogate", default=None, help="checkpoint CombatNet v1/v2 (pour combatnet ; défaut CombatNetV2)")
     p.add_argument("--fast-env", action=argparse.BooleanOptionalAction, default=True,
                    help="simule avec FastTftEnv (bit-exact, plus rapide ; défaut : oui)")
     p.add_argument("--train-log", default=None, help="train_log.jsonl à résumer dans le rapport")
@@ -83,8 +84,10 @@ def main() -> None:
     resolver = args.resolver or env_meta.get("resolver", "default")
     if args.combat_resolver:
         resolver = COMBAT_RESOLVERS[args.combat_resolver]
-    surrogate = args.surrogate or (ck.get("train_config") or {}).get("env", {}).get(
-        "surrogate", "runs/surrogate/combatnet.pt")
+    surrogate = args.surrogate or (ck.get("train_config") or {}).get("env", {}).get("surrogate")
+    if args.combat_resolver == "combatnet" and not args.surrogate:
+        surrogate = DEFAULT_COMBATNET  # CombatNetV2 entraîné sur le moteur tick
+    surrogate = surrogate or "runs/surrogate/combatnet.pt"
     spec = EnvSpec(content=content, resolver=resolver, surrogate=surrogate, fast=args.fast_env)
 
     common = dict(num_workers=args.num_workers, num_envs=args.num_envs, seed=args.seed, device=device)

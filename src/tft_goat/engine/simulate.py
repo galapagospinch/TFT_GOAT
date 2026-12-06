@@ -353,7 +353,10 @@ def run_combat(
     board_a: list[BoardUnit], board_b: list[BoardUnit], content: SetContent,
     rng: np.random.Generator | None = None,
     augments_a: tuple[str, ...] = (), augments_b: tuple[str, ...] = (),
+    details: dict | None = None,
 ) -> CombatResult:
+    """Combat complet. Si `details` est fourni, il est rempli (labels riches du surrogate) :
+    survivants et fraction de PV restants par équipe, durée (s), timeout."""
     rng = rng or np.random.default_rng()
     team0 = _build_team(board_a, 0, content, trait_bonus=int(_LARGE_QUEST_API in augments_a))
     team1 = _build_team(board_b, 1, content, trait_bonus=int(_LARGE_QUEST_API in augments_b))
@@ -452,4 +455,11 @@ def run_combat(
             winner = 0 if hp0 > hp1 else 1
     # Vraie formule TFT : 1 degat par unite survivante (PLAT, pas pondere etoile) -> survivors.
     survivors = len(s0) if winner == 0 else len(s1)
+    if details is not None:
+        details.update(
+            survivors_a=len(s0), survivors_b=len(s1),
+            hp_frac_a=sum(u.hp for u in s0) / max(1e-9, sum(u.max_hp for u in team0)),
+            hp_frac_b=sum(u.hp for u in s1) / max(1e-9, sum(u.max_hp for u in team1)),
+            duration=ctx.time, timeout=bool(s0 and s1),
+        )
     return CombatResult(winner=winner, survivors=survivors)
